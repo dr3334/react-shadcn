@@ -30,8 +30,59 @@ export interface ModelProvider {
 
 type MockProviderOptions = {
   firstTokenDelayMs?: number
-  chunkDelayMs?: number
+  charsPerSecond?: number
+  partDwellMs?: number
 }
+
+/**
+ * 单条正文的时长上限。超过这个预算就自动加速，
+ * 避免一条 800 字的回复把用户按在屏幕前等 20 秒。
+ */
+const TEXT_BUDGET_MS = 9000
+
+/** part 全部出完后，与正文之间留的呼吸感 */
+const PART_TO_TEXT_GAP_MS = 320
+
+/**
+ * 各类 part 的最短停留。卡片信息密度不同，给的阅读时间也不同：
+ * 工具/终端要看清命令与输出，纯摘要类的队列、检查点可以快一点。
+ */
+const PART_DWELL_MS: Partial<Record<AiPart["type"], number>> = {
+  reasoning: 560,
+  "chain-of-thought": 620,
+  tool: 520,
+  terminal: 560,
+  "test-results": 520,
+  queue: 460,
+  checkpoint: 420,
+  plan: 460,
+  task: 440,
+  sources: 340,
+  "file-tree": 440,
+  context: 420,
+  "inline-citation": 320,
+  subagent: 460,
+  confirmation: 720,
+}
+
+/**
+ * reasoning 的思考耗时。
+ * 真实后端由服务端下发；这里按文本长度估一个，让「Thought for x.xs」不是死值。
+ * 数据里显式写了 durationMs 的（例如场景数据）优先。
+ */
+function withThinkTime(part: AiPart): AiPart {
+  if (part.type !== "reasoning" || part.durationMs !== undefined) return part
+
+  const characters = part.text.replace(/\s/g, "").length
+  return {
+    ...part,
+    durationMs: Math.max(1200, Math.round(characters * 18)),
+  }
+}
+
+/** 中文按字、英文按词、空白单独成块，其余符号逐个吐出 */
+const STREAM_TOKEN_PATTERN =
+  /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]|[A-Za-z0-9_]+|\s+|[^\s]/g
 
 type Scenario =
   | "empty"
@@ -53,12 +104,14 @@ type Scenario =
 export class MockModelProvider implements ModelProvider {
   readonly id = "mock"
 
-  private readonly firstTokenDelayMs: number
-  private readonly chunkDelayMs?: number
+  private readonly firstTokenDelayMs?: number
+  private readonly charsPerSecond?: number
+  private readonly partDwellMs?: number
 
   constructor(options: MockProviderOptions = {}) {
-    this.firstTokenDelayMs = options.firstTokenDelayMs ?? 420
-    this.chunkDelayMs = options.chunkDelayMs
+    this.firstTokenDelayMs = options.firstTokenDelayMs
+    this.charsPerSecond = options.charsPerSecond
+    this.partDwellMs = options.partDwellMs
   }
 
   async *streamChat({
@@ -92,41 +145,64 @@ export class MockModelProvider implements ModelProvider {
             .join("\n\n")
         : buildMockReply(lastUserMessage, messages, model)
     const modelConfig = getChatModel(model)
-    const chunkDelay = this.chunkDelayMs ?? modelConfig.chunkDelayMs
-    const partDelay = isShowcase ? 220 : 320
+    const pacing = {
+      firstTokenDelayMs:
+        this.firstTokenDelayMs ?? modelConfig.pacing.firstTokenDelayMs,
+      charsPerSecond: this.charsPerSecond ?? modelConfig.pacing.charsPerSecond,
+      partDwellMs: this.partDwellMs ?? modelConfig.pacing.partDwellMs,
+    }
+    // 尊重系统的「减少动态效果」：节奏压到 1/4，只保留结构感
+    const motionScale = prefersReducedMotion() ? 0.25 : 1
 
     // 首个 token 前的延迟，让 MessageBubble 的输入中动画有机会出现。
-    await delay(this.firstTokenDelayMs, signal)
+    await delay(pacing.firstTokenDelayMs * motionScale, signal)
 
     // 建议类 part 属于「回答之后」的追问，正文流完再下发。
     const leadingParts = parts.filter((part) => part.type !== "suggestion")
     const trailingParts = parts.filter((part) => part.type === "suggestion")
 
     // 先逐个下发结构化 part，模拟 Agent 的中间步骤。
+    // 每一张卡片都按自己的信息密度停一下，而不是统一切 220ms 刷过去。
     for (const part of leadingParts) {
       if (signal?.aborted) throw abortError()
 
-      yield { type: "part", part }
-      await delay(partDelay, signal)
+      yield { type: "part", part: withThinkTime(part) }
+      await delay(
+        Math.max(pacing.partDwellMs, PART_DWELL_MS[part.type] ?? 0) * motionScale,
+        signal
+      )
     }
 
     if (parts.length > 0) {
-      await delay(180, signal)
+      await delay(PART_TO_TEXT_GAP_MS * motionScale, signal)
     }
 
-    let cursor = 0
-    while (cursor < reply.length) {
+    // 每字耗时：短回复不超过模型节奏，长回复被 TEXT_BUDGET_MS 兜住
+    const msPerChar = Math.min(
+      1000 / pacing.charsPerSecond,
+      TEXT_BUDGET_MS / Math.max(reply.length, 1)
+    )
+    const tokens = reply.match(STREAM_TOKEN_PATTERN) ?? []
+    let buffer = ""
+
+    for (const token of tokens) {
       if (signal?.aborted) throw abortError()
 
-      const step = cursor === 0 ? 1 : 2 + (cursor % 5)
-      const chunk = reply.slice(cursor, cursor + step)
-      cursor += chunk.length
+      buffer += token
 
+      // 攒到 2 个字再吐，避免每个字都触发一次 setState；换行与句末立即吐
+      const shouldFlush =
+        token === "\n" || buffer.length >= 2 || /[。！？，、；：]$/.test(buffer)
+      if (!shouldFlush) continue
+
+      const chunk = buffer
+      buffer = ""
       yield { type: "text-delta", delta: chunk }
+      await delay(chunkCost(chunk, msPerChar) * motionScale, signal)
+    }
 
-      if (cursor < reply.length) {
-        await delay(chunkDelay, signal)
-      }
+    if (buffer) {
+      yield { type: "text-delta", delta: buffer }
     }
 
     for (const part of trailingParts) {
@@ -168,6 +244,33 @@ function delay(ms: number, signal?: AbortSignal) {
 
     signal?.addEventListener("abort", onAbort, { once: true })
   })
+}
+
+/**
+ * 一个 chunk 该停多久：字数是基准，标点与换行额外加权。
+ * 这样同样的速度下，句子之间会有自然的呼吸，而不是匀速刷屏。
+ */
+function chunkCost(chunk: string, msPerChar: number) {
+  const visible = chunk.replace(/\s/g, "").length || 1
+  let cost = visible * msPerChar
+
+  if (chunk.includes("\n\n")) cost += 140
+  else if (chunk.includes("\n")) cost += 90
+
+  if (/[。！？…]/.test(chunk)) cost += 70
+  else if (/[，、；：]/.test(chunk)) cost += 40
+
+  if (chunk.includes("```")) cost += 120
+
+  return Math.round(cost)
+}
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
 }
 
 function classify(message: string): Scenario {
