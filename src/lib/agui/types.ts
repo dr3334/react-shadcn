@@ -28,6 +28,16 @@ export type AguiEvent =
     })
   | (Base & { type: "TOOL_CALL_ARGS"; toolCallId: string; delta: string })
   | (Base & { type: "TOOL_CALL_END"; toolCallId: string })
+  // 推理事件族（spec 1.0 · Event Streams · Reasoning）
+  | (Base & { type: "REASONING_START"; messageId: string })
+  | (Base & { type: "REASONING_END"; messageId: string })
+  | (Base & {
+      type: "REASONING_MESSAGE_START"
+      messageId: string
+      role: "reasoning"
+    })
+  | (Base & { type: "REASONING_MESSAGE_CONTENT"; messageId: string; delta: string })
+  | (Base & { type: "REASONING_MESSAGE_END"; messageId: string })
   | (Base & {
       type: "TOOL_CALL_RESULT"
       messageId: string

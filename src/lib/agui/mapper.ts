@@ -13,6 +13,9 @@ type Part<T extends AiPart["type"]> = Extract<AiPart, { type: T }>
 /** 正文切片的固定长度。真实后端由模型 token 决定，这里只为可复现 */
 export const TEXT_CHUNK_SIZE = 12
 
+/** 思考文本的切片长度。切片只影响事件条数，不影响还原结果 */
+export const REASONING_CHUNK_SIZE = 24
+
 export function chunkText(text: string, size = TEXT_CHUNK_SIZE): string[] {
   const chunks: string[] = []
   for (let i = 0; i < text.length; i += size) chunks.push(text.slice(i, i + size))
@@ -86,6 +89,8 @@ export function toAguiEvents(
       return toolEvents(part, ids, index)
 
     case "reasoning":
+      return reasoningEvents(part, ids, index)
+
     case "confirmation":
     case "terminal":
     case "stack-trace":
@@ -106,6 +111,50 @@ export function toAguiEvents(
       throw new Error(`未映射的 part：${JSON.stringify(exhaustive)}`)
     }
   }
+}
+
+/**
+ * reasoning 走官方的推理事件族（spec 1.0 · Event Streams · Reasoning）：
+ *
+ *   REASONING_START ─── 开跨度
+ *     REASONING_MESSAGE_START
+ *     REASONING_MESSAGE_CONTENT × N
+ *     REASONING_MESSAGE_END
+ *   REASONING_END ───── 关跨度
+ *
+ * 规范要求 run 结束前必须关掉所有跨度与消息，否则整个 run 判失败。
+ * 官方没有耗时字段，durationMs 用一条 CUSTOM 补在末尾（与 tool.state 同一套做法）。
+ */
+function reasoningEvents(
+  part: Part<"reasoning">,
+  ids: AguiIds,
+  index: number
+): AguiEvent[] {
+  const messageId = `reasoning_${ids.messageId}_${index}`
+
+  const events: AguiEvent[] = [
+    { type: "REASONING_START", messageId },
+    { type: "REASONING_MESSAGE_START", messageId, role: "reasoning" },
+    ...chunkText(part.text, REASONING_CHUNK_SIZE).map(
+      (delta): AguiEvent => ({
+        type: "REASONING_MESSAGE_CONTENT",
+        messageId,
+        delta,
+      })
+    ),
+    { type: "REASONING_MESSAGE_END", messageId },
+    { type: "REASONING_END", messageId },
+  ]
+
+  if (part.durationMs !== undefined) {
+    events.push({
+      type: "CUSTOM",
+      name: "reasoning.duration",
+      value: { messageId, durationMs: part.durationMs },
+    })
+  }
+
+  return events
 }
 
 function checklistEvents(
@@ -200,7 +249,7 @@ function toolEvents(
   events.push({
     type: "CUSTOM",
     name: "tool.state",
-    value: { toolCallId, state: part.state },
+    value: { toolCallId, state: part.state, language: part.language },
   })
 
   return events

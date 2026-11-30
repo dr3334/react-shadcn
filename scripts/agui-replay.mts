@@ -62,6 +62,8 @@ function describe(event: AguiEvent): string {
       return `TOOL_CALL_START  ${event.toolCallName} (${event.toolCallId})`
     case "TOOL_CALL_ARGS":
       return `TOOL_CALL_ARGS  ${event.delta.slice(0, 40)}`
+    case "REASONING_MESSAGE_CONTENT":
+      return `REASONING_MESSAGE_CONTENT  "${event.delta.replace(/\n/g, "⏎")}"`
     default:
       return event.type
   }
@@ -97,7 +99,10 @@ function checkScenario(id: ScenarioId): CheckResult {
 
   const paired =
     counts.get("TEXT_MESSAGE_START") === counts.get("TEXT_MESSAGE_END") &&
-    counts.get("TOOL_CALL_START") === counts.get("TOOL_CALL_END")
+    counts.get("TOOL_CALL_START") === counts.get("TOOL_CALL_END") &&
+    counts.get("REASONING_START") === counts.get("REASONING_END") &&
+    counts.get("REASONING_MESSAGE_START") ===
+      counts.get("REASONING_MESSAGE_END")
   if (!paired) failures.push("START/END 不成对")
   if (ids.size !== 1) failures.push(`run 标识不一致：${[...ids].join(" | ")}`)
 
@@ -145,6 +150,7 @@ const KNOWN_CUSTOM = new Set<string>([
   "model-selector",
   "prompt-input",
   "tool.state",
+  "reasoning.duration",
 ])
 
 function runCheck(): number {

@@ -66,6 +66,7 @@ export function createAguiReducer() {
   const indexByKey = new Map<string, number>()
   const toolIndex = new Map<string, number>()
   const argsBuffer = new Map<string, string>()
+  const reasoningIndex = new Map<string, number>()
 
   function push(event: AguiEvent): AguiStreamEvent[] {
     switch (event.type) {
@@ -103,12 +104,68 @@ export function createAguiReducer() {
         return [{ type: "part-patch", key: `tool:${event.toolCallId}`, part }]
       }
 
+      // 推理事件族：跨度只做配对，卡片由 MESSAGE_* 组装
+      case "REASONING_MESSAGE_START": {
+        const part: AiPart = { type: "reasoning", running: true, text: "" }
+        reasoningIndex.set(event.messageId, parts.length)
+        parts.push(part)
+        return [{ type: "part", part }]
+      }
+
+      case "REASONING_MESSAGE_CONTENT": {
+        const index = reasoningIndex.get(event.messageId)
+        if (index === undefined) return []
+        const current = parts[index]
+        if (current?.type !== "reasoning") return []
+
+        const part: AiPart = { ...current, text: current.text + event.delta }
+        parts[index] = part
+        return [{ type: "part-patch", key: `reasoning:${event.messageId}`, part }]
+      }
+
+      case "REASONING_MESSAGE_END": {
+        const index = reasoningIndex.get(event.messageId)
+        if (index === undefined) return []
+        const current = parts[index]
+        if (current?.type !== "reasoning") return []
+
+        const part: AiPart = { ...current, running: false }
+        parts[index] = part
+        return [{ type: "part-patch", key: `reasoning:${event.messageId}`, part }]
+      }
+
+      case "REASONING_START":
+      case "REASONING_END":
+        return []
+
       case "CUSTOM": {
+        if (event.name === "reasoning.duration") {
+          const value = event.value as { messageId: string; durationMs: number }
+          const index = reasoningIndex.get(value.messageId)
+          if (index === undefined) return []
+          const current = parts[index]
+          if (current?.type !== "reasoning") return []
+
+          const part: AiPart = { ...current, durationMs: value.durationMs }
+          parts[index] = part
+          return [
+            { type: "part-patch", key: `reasoning:${value.messageId}`, part },
+          ]
+        }
+
         if (event.name === "tool.state") {
-          const value = event.value as { toolCallId: string; state: string }
+          const value = event.value as {
+            toolCallId: string
+            state: string
+            language?: string
+          }
           const index = toolIndex.get(value.toolCallId)
           if (index === undefined) return []
-          const part = { ...(parts[index] as AiPart), state: value.state } as AiPart
+          const part = {
+            ...(parts[index] as AiPart),
+            state: value.state,
+            ...(value.language ? { language: value.language } : {}),
+          } as AiPart
           parts[index] = part
           return [{ type: "part-patch", key: `tool:${value.toolCallId}`, part }]
         }
