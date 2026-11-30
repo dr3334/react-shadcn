@@ -6,7 +6,11 @@ import {
   type ScenarioId,
 } from "@/lib/ai-scenarios"
 import type { AiPart } from "@/lib/ai-types"
-import { getChatModel, type ChatModelId } from "@/lib/models"
+import {
+  getChatModel,
+  type ChatModelId,
+  type ReasoningEffort,
+} from "@/lib/models"
 
 export type ProviderMessage = {
   role: "user" | "assistant"
@@ -17,6 +21,8 @@ export type StreamChatOptions = {
   messages: ProviderMessage[]
   model: ChatModelId
   signal?: AbortSignal
+  /** 思考强度；mock 不消费，真实 provider 会透传成 reasoning_effort */
+  reasoningEffort?: ReasoningEffort
 }
 
 export type StreamEvent =

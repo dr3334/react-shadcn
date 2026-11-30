@@ -47,3 +47,35 @@ export function getChatModel(id: ChatModelId) {
 export function getChatModelName(id: ChatModelId) {
   return getChatModel(id).name
 }
+
+/* -------------------------------------------------------------------------- */
+/* 思考强度                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** 透传给后端的 reasoning_effort 取值 */
+export type ReasoningEffort = "low" | "medium" | "high"
+
+/** 界面上的取值：off 表示不发送 reasoning_effort 参数 */
+export type ReasoningEffortOption = ReasoningEffort | "off"
+
+export const REASONING_EFFORTS: {
+  id: ReasoningEffortOption
+  name: string
+  description: string
+}[] = [
+  { id: "off", name: "关闭", description: "不发送 reasoning_effort" },
+  { id: "low", name: "低", description: "快速回答，省 token" },
+  { id: "medium", name: "中", description: "默认强度" },
+  { id: "high", name: "高", description: "更长的思考，适合难题" },
+]
+
+export const DEFAULT_REASONING_EFFORT: ReasoningEffortOption = "medium"
+
+export function getReasoningEffortName(id: ReasoningEffortOption) {
+  return REASONING_EFFORTS.find((item) => item.id === id)?.name ?? "中"
+}
+
+/** "off" 不往请求里放这个参数，其余原样透传 */
+export function toReasoningEffort(id: ReasoningEffortOption) {
+  return id === "off" ? undefined : id
+}

@@ -21,17 +21,21 @@ import {
 } from "@/components/ui/sheet"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useMediaQuery } from "@/hooks/use-media-query"
+import type { AiPart } from "@/lib/ai-types"
 import { getAiScenario } from "@/lib/ai-scenarios"
 import {
   DEFAULT_MODEL_ID,
+  DEFAULT_REASONING_EFFORT,
   getChatModelName,
+  toReasoningEffort,
   type ChatModelId,
+  type ReasoningEffortOption,
 } from "@/lib/models"
 import {
   isAbortError,
-  mockModelProvider,
   type ProviderMessage,
 } from "@/lib/mock-model-provider"
+import { modelProvider } from "@/lib/provider"
 
 type Theme = "light" | "dark"
 
@@ -52,6 +56,23 @@ function makeId(prefix: string) {
   return `${prefix}-${Date.now()}`
 }
 
+/**
+ * 按 id 合并 part：同 id 就原地覆盖（工具卡片 running → done），
+ * 没有 id 或第一次见就追加。这是"卡片能更新"的前提。
+ */
+function upsertPart(list: AiPart[] | undefined, part: AiPart): AiPart[] {
+  const current = list ?? []
+  const id = "id" in part ? part.id : undefined
+  if (!id) return [...current, part]
+
+  const index = current.findIndex((item) => "id" in item && item.id === id)
+  if (index === -1) return [...current, part]
+
+  const next = current.slice()
+  next[index] = { ...next[index], ...part } as AiPart
+  return next
+}
+
 export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages)
   const [draft, setDraft] = useState("")
@@ -61,6 +82,8 @@ export default function App() {
   const [focusSignal, setFocusSignal] = useState(0)
   const [activeId, setActiveId] = useState("new")
   const [model, setModel] = useState<ChatModelId>(DEFAULT_MODEL_ID)
+  const [reasoningEffort, setReasoningEffort] =
+    useState<ReasoningEffortOption>(DEFAULT_REASONING_EFFORT)
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "light"
 
@@ -147,10 +170,11 @@ export default function App() {
     abortRef.current = controller
 
     try {
-      for await (const event of mockModelProvider.streamChat({
+      for await (const event of modelProvider.streamChat({
         messages: history,
         model,
         signal: controller.signal,
+        reasoningEffort: toReasoningEffort(reasoningEffort),
       })) {
         if (controller.signal.aborted) break
 
@@ -179,7 +203,7 @@ export default function App() {
               message.id === assistantId
                 ? {
                     ...message,
-                    parts: [...(message.parts ?? []), event.part],
+                    parts: upsertPart(message.parts, event.part),
                   }
                 : message
             )
@@ -198,12 +222,15 @@ export default function App() {
       }
     } catch (error) {
       if (!isAbortError(error)) {
+        // 接真后端时，把原始错误显示出来 —— 排查 endpoint / key 全靠这句
+        const detail =
+          error instanceof Error ? error.message.slice(0, 160) : "未知错误"
         setMessages((prev) =>
           prev.map((message) =>
             message.id === assistantId
               ? {
                   ...message,
-                  content: message.content || "模拟回复失败，请重试。",
+                  content: message.content || `回复失败：${detail}`,
                   status: "stopped",
                 }
               : message
@@ -282,6 +309,8 @@ export default function App() {
       title={conversationTitle}
       model={model}
       onModelChange={setModel}
+      reasoningEffort={reasoningEffort}
+      onReasoningEffortChange={setReasoningEffort}
       draft={draft}
       onDraftChange={setDraft}
       onSend={handleSend}

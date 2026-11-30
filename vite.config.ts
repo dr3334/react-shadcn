@@ -10,4 +10,15 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  server: {
+    proxy: {
+      // 浏览器直连本地模型服务会被 CORS 拦住（预检 OPTIONS 返回 405）。
+      // 这里让 dev server 代理一层：同源请求 → Vite → 后端，浏览器就看不到跨域了。
+      "/llm": {
+        target: "http://127.0.0.1:8788",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/llm/, ""),
+      },
+    },
+  },
 })

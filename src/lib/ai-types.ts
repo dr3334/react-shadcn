@@ -23,10 +23,14 @@ export type AiPart =
     }
   | {
       type: "tool"
+      /** 同一张卡片的状态更新靠它：id 相同就原地替换，而不是再追加一张 */
+      id?: string
       name: string
       input: string
       output?: string
       state: "running" | "done" | "error"
+      /** 工具输出的语言，给了才做语法高亮（shiki 支持的语言名） */
+      language?: string
     }
   | {
       type: "confirmation"

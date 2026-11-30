@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import {
   ArrowUp,
   AtSign,
+  Brain,
   Check,
   ChevronDown,
   Mic,
@@ -30,8 +31,11 @@ import {
 } from "@/components/ui/tooltip"
 import {
   CHAT_MODELS,
+  REASONING_EFFORTS,
   getChatModelName,
+  getReasoningEffortName,
   type ChatModelId,
+  type ReasoningEffortOption,
 } from "@/lib/models"
 
 type ComposerProps = {
@@ -42,6 +46,8 @@ type ComposerProps = {
   onStop: () => void
   model: ChatModelId
   onModelChange: (model: ChatModelId) => void
+  reasoningEffort: ReasoningEffortOption
+  onReasoningEffortChange: (effort: ReasoningEffortOption) => void
   focusSignal: number
 }
 
@@ -53,6 +59,8 @@ export function Composer({
   onStop,
   model,
   onModelChange,
+  reasoningEffort,
+  onReasoningEffortChange,
   focusSignal,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -165,6 +173,46 @@ export function Composer({
                       >
                         <span className="flex size-4 items-center justify-center">
                           {model === item.id ? (
+                            <Check className="size-3.5" />
+                          ) : null}
+                        </span>
+                        <span className="flex flex-col">
+                          <span>{item.name}</span>
+                          <span className="text-[10px] text-muted-foreground">
+                            {item.description}
+                          </span>
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <InputGroupButton
+                      size="xs"
+                      variant="ghost"
+                      className="gap-1.5 text-[11px] text-muted-foreground"
+                      aria-label="思考强度"
+                    >
+                      <Brain className="size-3.5" />
+                      {getReasoningEffortName(reasoningEffort)}
+                      <ChevronDown className="size-3" />
+                    </InputGroupButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="start"
+                    side="top"
+                    className="w-56"
+                  >
+                    <DropdownMenuLabel>思考强度</DropdownMenuLabel>
+                    {REASONING_EFFORTS.map((item) => (
+                      <DropdownMenuItem
+                        key={item.id}
+                        onClick={() => onReasoningEffortChange(item.id)}
+                      >
+                        <span className="flex size-4 items-center justify-center">
+                          {reasoningEffort === item.id ? (
                             <Check className="size-3.5" />
                           ) : null}
                         </span>

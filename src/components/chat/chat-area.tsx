@@ -18,13 +18,15 @@ import {
 } from "@/components/ui/message-scroller"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SHOWCASE_ENTRY, SHOWCASE_PROMPT } from "@/lib/ai-scenarios"
-import type { ChatModelId } from "@/lib/models"
+import type { ChatModelId, ReasoningEffortOption } from "@/lib/models"
 
 type ChatAreaProps = {
   messages: ChatMessage[]
   title: string
   model: ChatModelId
   onModelChange: (model: ChatModelId) => void
+  reasoningEffort: ReasoningEffortOption
+  onReasoningEffortChange: (effort: ReasoningEffortOption) => void
   draft: string
   onDraftChange: (value: string) => void
   onSend: (content?: string) => void
@@ -69,6 +71,8 @@ export function ChatArea({
   title,
   model,
   onModelChange,
+  reasoningEffort,
+  onReasoningEffortChange,
   draft,
   onDraftChange,
   onSend,
@@ -251,6 +255,8 @@ export function ChatArea({
         onStop={onStop}
         model={model}
         onModelChange={onModelChange}
+        reasoningEffort={reasoningEffort}
+        onReasoningEffortChange={onReasoningEffortChange}
         focusSignal={focusSignal}
       />
     </section>
