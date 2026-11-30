@@ -1,5 +1,3 @@
-import { Paperclip } from "lucide-react"
-
 import {
   ChainOfThought,
   Checkpoint,
@@ -9,10 +7,7 @@ import {
   InlineCitation,
   ModelSelector,
   Plan,
-  PromptInput,
-  PromptInputSubmit,
-  PromptInputTextarea,
-  PromptInputToolbar,
+  PromptInputDemo,
   Queue,
   Reasoning,
   Sources,
@@ -24,135 +19,89 @@ import {
   TestResults,
   Tool,
 } from "@/components/ai/ai-elements"
-import { Badge } from "@/components/ui/badge"
+import { Markdown } from "@/components/markdown"
 import type { AiPart } from "@/lib/ai-types"
 
-export function AiPartView({ part }: { part: AiPart }) {
+/**
+ * onAction：消息内组件的真实反馈入口。
+ * 点建议、点批准/拒绝都会变成一句用户消息，交给上层继续对话。
+ */
+export function AiPartView({
+  part,
+  onAction,
+}: {
+  part: AiPart
+  onAction?: (text: string) => void
+}) {
   switch (part.type) {
     case "text":
-      return (
-        <div className="rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm leading-6 shadow-sm">
-          <p className="whitespace-pre-wrap break-words">{part.text}</p>
-        </div>
-      )
+      return <Markdown>{part.text}</Markdown>
 
     case "reasoning":
-      return <Reasoning text={part.text} running={part.running} />
+      return <Reasoning part={part} />
 
     case "chain-of-thought":
-      return <ChainOfThought steps={part.steps} />
+      return <ChainOfThought part={part} />
 
     case "plan":
-      return <Plan items={part.items} />
+      return <Plan part={part} />
 
     case "task":
-      return <Task items={part.items} />
+      return <Task part={part} />
 
     case "tool":
-      return (
-        <Tool
-          name={part.name}
-          input={part.input}
-          output={part.output}
-          state={part.state}
-        />
-      )
+      return <Tool part={part} />
 
     case "confirmation":
       return (
         <Confirmation
-          title={part.title}
-          description={part.description}
-          command={part.command}
+          part={part}
+          onDecide={(decision) =>
+            onAction?.(
+              decision === "approved" ? "批准，按这个方案改" : "拒绝，先不改"
+            )
+          }
         />
       )
 
     case "terminal":
-      return (
-        <Terminal
-          command={part.command}
-          output={part.output}
-          state={part.state}
-        />
-      )
+      return <Terminal part={part} />
 
     case "stack-trace":
-      return <StackTrace error={part.error} frames={part.frames} />
+      return <StackTrace part={part} />
 
     case "test-results":
-      return <TestResults tests={part.tests} />
+      return <TestResults part={part} />
 
     case "subagent":
-      return (
-        <Subagent
-          name={part.name}
-          task={part.task}
-          status={part.status}
-          result={part.result}
-        />
-      )
+      return <Subagent part={part} />
 
     case "context":
-      return <Context items={part.items} total={part.total} />
+      return <Context part={part} />
 
     case "sources":
-      return <Sources items={part.items} />
+      return <Sources part={part} />
 
     case "inline-citation":
-      return <InlineCitation text={part.text} citations={part.citations} />
+      return <InlineCitation part={part} />
 
     case "file-tree":
-      return <FileTree files={part.files} />
+      return <FileTree part={part} />
 
     case "queue":
-      return <Queue groups={part.groups} />
+      return <Queue part={part} />
 
     case "checkpoint":
-      return (
-        <Checkpoint
-          title={part.title}
-          description={part.description}
-          time={part.time}
-        />
-      )
+      return <Checkpoint part={part} />
 
     case "suggestion":
-      return <SuggestionList items={part.items} />
+      return <SuggestionList items={part.items} onSelect={onAction} />
 
     case "model-selector":
-      return (
-        <ModelSelector selected={part.selected} options={part.options} />
-      )
+      return <ModelSelector part={part} />
 
     case "prompt-input":
-      return (
-        <PromptInput>
-          <PromptInputTextarea
-            readOnly
-            placeholder={part.placeholder}
-            aria-label="Prompt Input 示例"
-          />
-          <div className="flex flex-wrap gap-1 px-2 pb-1">
-            {part.attachments.map((attachment) => (
-              <Badge
-                key={attachment}
-                variant="outline"
-                className="gap-1 font-normal"
-              >
-                <Paperclip className="size-2.5" />
-                {attachment}
-              </Badge>
-            ))}
-          </div>
-          <PromptInputToolbar>
-            <span className="flex items-center gap-1 px-1 text-[10px] text-muted-foreground">
-              <Paperclip className="size-3" />
-              添加附件
-            </span>
-            <PromptInputSubmit disabled />
-          </PromptInputToolbar>
-        </PromptInput>
-      )
+      return <PromptInputDemo part={part} />
 
     default:
       return null

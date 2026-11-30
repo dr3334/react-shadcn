@@ -41,7 +41,11 @@ export type AiPart =
     }
   | {
       type: "test-results"
-      tests: { name: string; status: "passed" | "failed" }[]
+      tests: {
+        name: string
+        status: "passed" | "failed"
+        message?: string
+      }[]
     }
   | {
       type: "subagent"

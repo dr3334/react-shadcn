@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { motion } from "motion/react"
 import {
   Check,
   Copy,
@@ -8,20 +9,25 @@ import {
 } from "lucide-react"
 
 import { AiPartView } from "@/components/ai/ai-part-view"
-import { Message, MessageContent } from "@/components/ai/ai-elements"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Markdown } from "@/components/markdown"
 import { Badge } from "@/components/ui/badge"
+import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
+import {
+  Message,
+  MessageContent,
+  MessageFooter,
+} from "@/components/ui/message"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import type { ChatMessage } from "@/components/chat/types"
-import { cn } from "@/lib/utils"
 
 type MessageBubbleProps = {
   message: ChatMessage
+  onAction?: (text: string) => void
 }
 
 function TypingDots() {
@@ -38,7 +44,7 @@ function TypingDots() {
   )
 }
 
-export function MessageBubble({ message }: MessageBubbleProps) {
+export function MessageBubble({ message, onAction }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false)
   const isAssistant = message.role === "assistant"
   const isStreaming = message.status === "streaming"
@@ -63,22 +69,17 @@ export function MessageBubble({ message }: MessageBubbleProps) {
   }
 
   const actions = (
-    <div
-      className={cn(
-        "mt-1 flex h-6 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100",
-        !isAssistant && "justify-end"
-      )}
-    >
+    <>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            size="icon-sm"
-            className="size-6 text-muted-foreground hover:text-foreground"
+            size="icon-xs"
+            className="text-muted-foreground hover:text-foreground"
             onClick={handleCopy}
             aria-label="复制消息"
           >
-            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+            {copied ? <Check /> : <Copy />}
           </Button>
         </TooltipTrigger>
         <TooltipContent>{copied ? "已复制" : "复制"}</TooltipContent>
@@ -90,11 +91,11 @@ export function MessageBubble({ message }: MessageBubbleProps) {
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon-sm"
-                className="size-6 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="text-muted-foreground hover:text-foreground"
                 aria-label="有帮助"
               >
-                <ThumbsUp className="size-3" />
+                <ThumbsUp />
               </Button>
             </TooltipTrigger>
             <TooltipContent>有帮助</TooltipContent>
@@ -103,11 +104,11 @@ export function MessageBubble({ message }: MessageBubbleProps) {
             <TooltipTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon-sm"
-                className="size-6 text-muted-foreground hover:text-foreground"
+                size="icon-xs"
+                className="text-muted-foreground hover:text-foreground"
                 aria-label="没帮助"
               >
-                <ThumbsDown className="size-3" />
+                <ThumbsDown />
               </Button>
             </TooltipTrigger>
             <TooltipContent>没帮助</TooltipContent>
@@ -117,87 +118,99 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 
       <Button
         variant="ghost"
-        size="icon-sm"
-        className="size-6 text-muted-foreground hover:text-foreground"
+        size="icon-xs"
+        className="text-muted-foreground hover:text-foreground"
         aria-label="更多消息操作"
       >
-        <MoreHorizontal className="size-3" />
+        <MoreHorizontal />
       </Button>
+    </>
+  )
+
+  const meta = (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <span className="tabular-nums">{message.time}</span>
+      {message.status === "stopped" ? (
+        <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+          已停止
+        </Badge>
+      ) : null}
+    </div>
+  )
+
+  const hoverActions = (
+    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+      {actions}
     </div>
   )
 
   if (isAssistant) {
     return (
-      <Message className="animate-message-in">
-        <Avatar className="mt-0.5 size-8 shrink-0 border shadow-sm">
-          <AvatarFallback className="bg-accent text-[11px] font-semibold text-accent-foreground">
-            N
-          </AvatarFallback>
-        </Avatar>
-
-        <MessageContent className="w-full">
-          <div className="mb-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-            <span className="font-medium text-foreground/80">Nova</span>
-            <span className="text-border">·</span>
-            <span>{message.time}</span>
-            {message.status === "stopped" ? (
-              <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                已停止
-              </Badge>
-            ) : null}
-          </div>
-
-          <div className="space-y-3">
+      <motion.div
+        className="group"
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: "easeOut" }}
+      >
+        <Message>
+          <MessageContent className="gap-2">
             {hasParts
               ? message.parts?.map((part, index) => (
                   <AiPartView
                     key={`${message.id}-${part.type}-${index}`}
                     part={part}
+                    onAction={onAction}
                   />
                 ))
               : null}
 
             {message.content ? (
-              <div className="rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm leading-6 shadow-sm">
-                <p className="whitespace-pre-wrap break-words">
-                  {message.content}
-                  {isStreaming ? (
-                    <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-foreground/70 align-middle" />
-                  ) : null}
-                </p>
+              <div className="text-sm leading-6">
+                <Markdown>{message.content}</Markdown>
+                {isStreaming ? (
+                  <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-foreground/70 align-middle" />
+                ) : null}
               </div>
             ) : !hasParts ? (
-              <div className="rounded-2xl rounded-tl-md border bg-card px-4 py-3 text-sm leading-6 shadow-sm">
-                <TypingDots />
-              </div>
+              <TypingDots />
             ) : null}
-          </div>
 
-          {actions}
-        </MessageContent>
-      </Message>
+            {message.trailingParts?.map((part, index) => (
+              <div key={`${message.id}-tail-${index}`} className="pt-1">
+                <AiPartView part={part} onAction={onAction} />
+              </div>
+            ))}
+
+            <MessageFooter className="gap-1.5 px-0">
+              {meta}
+              {hoverActions}
+            </MessageFooter>
+          </MessageContent>
+        </Message>
+      </motion.div>
     )
   }
 
   return (
-    <Message align="end" className="animate-message-in">
-      <MessageContent className="flex flex-col items-end">
-        <div className="mb-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-          <span>{message.time}</span>
-        </div>
-
-        <div className="rounded-2xl rounded-tr-md bg-primary px-4 py-3 text-sm leading-6 text-primary-foreground shadow-sm">
-          <p className="whitespace-pre-wrap break-words">{message.content}</p>
-        </div>
-
-        {actions}
-      </MessageContent>
-
-      <Avatar className="mt-0.5 size-8 shrink-0 border shadow-sm">
-        <AvatarFallback className="bg-secondary text-[11px] font-medium text-secondary-foreground">
-          LY
-        </AvatarFallback>
-      </Avatar>
-    </Message>
+    <motion.div
+      className="group"
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28, ease: "easeOut" }}
+    >
+      <Message align="end">
+        <MessageContent>
+          <Bubble align="end" variant="muted">
+            <BubbleContent>
+              <p className="whitespace-pre-wrap break-words">{message.content}</p>
+            </BubbleContent>
+          </Bubble>
+          <MessageFooter className="gap-1.5 px-0">
+            {hoverActions}
+            {meta}
+          </MessageFooter>
+        </MessageContent>
+      </Message>
+    </motion.div>
   )
 }

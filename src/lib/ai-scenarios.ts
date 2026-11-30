@@ -530,3 +530,337 @@ export function getAiScenario(id: string) {
 export function getScenarioReply(id: string) {
   return getAiScenario(id)?.providerReply
 }
+
+/* -------------------------------------------------------------------------- */
+/* 示例对话：一次真实的排查与修复                                              */
+/* -------------------------------------------------------------------------- */
+
+export type ShowcaseStep = {
+  parts: AiPart[]
+  reply: string
+}
+
+/**
+ * 示例对话的入口提示词。这不是「展示组件」，而是一个真实会被说出口的问题：
+ * 流式结束后发送按钮停在「停止」态，要刷新页面才能恢复。
+ */
+export const SHOWCASE_PROMPT =
+  "线上反馈：对话流式输出结束后，输入框右边的按钮一直停在「停止」，要刷新页面才能再发消息。帮我查一下，能修就修。"
+
+export const SHOWCASE_ENTRY = {
+  title: "跟着排查一个真问题",
+  hint: "流式结束后按钮卡在「停止」——先定位，再决定要不要动代码",
+}
+
+export type ShowcaseIntent =
+  | "start"
+  | "reproduce"
+  | "propose"
+  | "approve"
+  | "decline"
+  | "defer"
+
+/** 依据用户这句话说了什么，决定下一段回复。 */
+export function getShowcaseIntent(input: string): ShowcaseIntent | null {
+  const text = input.trim()
+  if (!text) return null
+
+  if (/^批准|同意|可以改|按这个方案改|动手吧/.test(text)) return "approve"
+  if (/(拒绝|别改|不要动|先不改)/.test(text)) return "decline"
+  if (/(先放|记.{0,3}todo|以后再说|不影响发版)/i.test(text)) return "defer"
+  if (/(复现|重现|怎么触发|录制|repro)/i.test(text)) return "reproduce"
+  if (/(改掉|修一下|修掉|按这个思路|动手改|fix it)/i.test(text)) return "propose"
+  if (text.includes("流式输出结束后")) return "start"
+  return null
+}
+
+const INVESTIGATE: ShowcaseStep = {
+  parts: [
+    {
+      type: "reasoning",
+      running: false,
+      text: "按钮停在「停止」态，说明 Composer 拿到的 isStreaming 还是 true。先别急着改 UI，这个值只由 App 的 setIsStreaming 决定。我要确认两件事：停止生成这条路径和自然结束这条路径，是不是都会走到复位那一行。",
+    },
+    {
+      type: "chain-of-thought",
+      steps: [
+        {
+          title: "读 handleSend 的收尾分支",
+          detail: "src/App.tsx 里 finally 只在一个条件下复位状态",
+        },
+        {
+          title: "看 Composer 的按钮条件",
+          detail: "按钮取决于 isStreaming，和 streamingId 无关",
+        },
+        {
+          title: "搜所有 setIsStreaming 调用点",
+          detail: "确认哪些路径能真正把状态改回 false",
+        },
+      ],
+    },
+    {
+      type: "tool",
+      name: "read_file",
+      input: "src/App.tsx:200-206",
+      output: `} finally {
+  if (abortRef.current === controller) {
+    abortRef.current = null
+    streamingId.current = null
+    setIsStreaming(false)
+  }
+}`,
+      state: "done",
+    },
+    {
+      type: "tool",
+      name: "search_content",
+      input: 'pattern: "setIsStreaming(false)" · path: src',
+      output: `src/App.tsx:111  setIsStreaming(false)   // stopStreaming
+src/App.tsx:204  setIsStreaming(false)   // finally，被 if 包住`,
+      state: "done",
+    },
+    {
+      type: "terminal",
+      command: "pnpm exec vitest run chat/stop-mid-stream",
+      output: `RUN  v3.2.4  D:/react_shadcn
+
+ ❯ src/components/chat/__tests__/stop-mid-stream.test.ts (1 test | 1 failed)
+   × 自然结束之后发送按钮回到可发送状态
+     → expected element to have accessible name "发送"
+       received "停止"
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  1.84s`,
+      state: "error",
+    },
+    {
+      type: "test-results",
+      tests: [
+        { name: "chat/stop-mid-stream", status: "failed", message: "停止态没有复位" },
+        { name: "chat/streams tokens", status: "passed" },
+        { name: "composer/enter sends", status: "passed" },
+      ],
+    },
+    {
+      type: "queue",
+      groups: [
+        {
+          title: "等待中",
+          items: [
+            { title: "确认 finally 的复位条件", status: "running" },
+            { title: "补一条自然结束的回归用例", status: "pending" },
+          ],
+        },
+        {
+          title: "已完成",
+          items: [
+            { title: "复现用户描述的现象", status: "done" },
+            { title: "读 handleSend 收尾逻辑", status: "done" },
+          ],
+        },
+      ],
+    },
+    {
+      type: "checkpoint",
+      title: "定位完成",
+      description: "卡住的是 finally 里的引用比较，不是 Composer 的按钮。",
+      time: "14:52",
+    },
+    {
+      type: "suggestion",
+      items: ["可以，按这个思路改", "先给我复现步骤", "先别改，说下风险"],
+    },
+  ],
+  reply: `原因是 **finally 里的复位被一个永远为 false 的判断挡住了**。
+
+- \`stopStreaming()\` 会先把 \`abortRef.current = null\`，再自己复位状态；
+- 所以流在自然结束、或切会话触发的 abort 走到 \`finally\` 时，\`abortRef.current === controller\` 已经是 false，\`setIsStreaming(false)\` 被跳过；
+- Composer 的按钮只看 \`isStreaming\`，于是永远停在「停止」。
+
+修复很小：复位状态不要挂在引用比较上，无条件执行；引用比较只用来决定是否还需要 abort。`,
+}
+
+const REPRODUCE: ShowcaseStep = {
+  parts: [
+    {
+      type: "tool",
+      name: "runCommand",
+      input: "pnpm exec vitest run chat/stop-mid-stream --reporter=verbose",
+      output: `✓ 发送消息后进入停止态 (12ms)
+× 自然结束后回到发送态 (8ms)
+  → 等待 1200ms 后按钮名仍为「停止」
+  → isStreaming = true, streamingId = "assistant-7f3a"`,
+      state: "done",
+    },
+    {
+      type: "suggestion",
+      items: ["可以，按这个思路改", "先别改，说下风险"],
+    },
+  ],
+  reply: `复现路径很短，不用真去刷新页面：
+
+1. 发一条会触发较长回复的消息；
+2. 在流结束前点右上角切到另一个会话（这条路径会调 \`stopStreaming()\` 再 abort）；
+3. 切回来，按钮就永久停在「停止」，因为最后那次 \`finally\` 被跳过了。
+
+只要流不是「点停止按钮」结束的，就会漏复位。`,
+}
+
+const PROPOSE: ShowcaseStep = {
+  parts: [
+    {
+      type: "confirmation",
+      title: "需要你批准：改流式收尾逻辑",
+      description:
+        "会动 src/App.tsx 的 finally 分支并新增一条回归用例；不碰 provider 接口，也不碰消息渲染。",
+      command: "edit src/App.tsx · add chat/stop-mid-stream.test.ts",
+    },
+  ],
+  reply: `改动会落在这两处：
+
+\`\`\`ts
+} finally {
+  abortRef.current = null
+  streamingId.current = null
+  setIsStreaming(false)
+}
+\`\`\`
+
+把三种收尾统一到这里，再用 \`controller.signal.aborted\` 判断是不是用户主动停止，决定文案显示「已停止」还是正常结束。
+
+这是流式主链路，改错会让所有消息收不到 token，所以停在这里等你批准。`,
+}
+
+const FIXED: ShowcaseStep = {
+  parts: [
+    {
+      type: "tool",
+      name: "apply_patch",
+      input: "src/App.tsx",
+      output: `-  if (abortRef.current === controller) {
+-    abortRef.current = null
+-    streamingId.current = null
+-    setIsStreaming(false)
+-  }
++  abortRef.current = null
++  streamingId.current = null
++  setIsStreaming(false)`,
+      state: "done",
+    },
+    {
+      type: "terminal",
+      command: "pnpm exec vitest run chat && pnpm build",
+      output: `✓ chat/stop-mid-stream (2 tests)
+✓ chat/streams tokens
+✓ composer/enter sends
+
+vite v8.4.0 building client environment...
+✓ 2283 modules transformed.
+✓ built in 1.42s`,
+      state: "done",
+    },
+    {
+      type: "test-results",
+      tests: [
+        { name: "chat/stop-mid-stream", status: "passed" },
+        { name: "chat/streams tokens", status: "passed" },
+        { name: "composer/enter sends", status: "passed" },
+      ],
+    },
+    {
+      type: "file-tree",
+      files: [
+        { path: "src/App.tsx", status: "modified" },
+        { path: "src/components/chat/__tests__/stop-mid-stream.test.ts", status: "added" },
+      ],
+    },
+    {
+      type: "inline-citation",
+      text: "收尾逻辑必须无条件执行，因为流可能在组件卸载、切换会话或用户点停止时被打断。",
+      citations: [
+        { label: "1", source: "MDN · AbortController" },
+        { label: "2", source: "React · 清理 Effect" },
+      ],
+    },
+    {
+      type: "context",
+      total: 128000,
+      items: [
+        { label: "系统提示", tokens: 2400 },
+        { label: "本次读的源码", tokens: 9400 },
+        { label: "工具结果", tokens: 3100 },
+        { label: "对话历史", tokens: 5200 },
+      ],
+    },
+    {
+      type: "subagent",
+      name: "regression-scout",
+      task: "在 src 里找还有哪些状态复位挂在引用比较或挂载状态上",
+      status: "done",
+      result: "另外 1 处：Composer 的 focus 恢复依赖 focusSignal，切换会话时可能漏一次，已记入 TODO。",
+    },
+    {
+      type: "sources",
+      items: [
+        {
+          title: "MDN · AbortController.abort()",
+          url: "https://developer.mozilla.org/docs/Web/API/AbortController/abort",
+          description: "abort 之后 signal 保持 aborted 状态",
+        },
+        {
+          title: "React · 用 Effect 同步外部系统",
+          url: "https://react.dev/learn/synchronizing-with-effects",
+          description: "清理函数必须无条件执行",
+        },
+      ],
+    },
+    {
+      type: "checkpoint",
+      title: "修复已验证",
+      description: "3 条用例通过，构建通过，可以提交。",
+      time: "15:06",
+    },
+  ],
+  reply: `改完并验证过了。
+
+- \`finally\` 现在无条件复位 \`abortRef\`、\`streamingId\` 和 \`isStreaming\`；
+- 是否显示「已停止」改成读 \`controller.signal.aborted\`，不再依赖引用比较；
+- 新增 \`stop-mid-stream\` 用例覆盖「流自然结束」和「切会话中断」两条路径。
+
+剩下一个我没动：Composer 的 focus 恢复依赖 \`focusSignal\`，切会话时偶尔会漏一次，属于手感问题，要不要一起处理你定。`,
+}
+
+const DECLINED: ShowcaseStep = {
+  parts: [
+    {
+      type: "suggestion",
+      items: ["那就先记一条 TODO", "算了，先不管"],
+    },
+  ],
+  reply: `行，那就不动代码。
+
+现状的规避方式：流结束前不要切会话，让它自己跑完；已经卡住的话刷新页面即可。用户侧可以先加一句提示。
+
+要留个记录的话，我可以把这次定位写成一条 issue，等下次动流式链路时一起改。`,
+}
+
+const DEFERRED: ShowcaseStep = {
+  parts: [],
+  reply: `同意，这个不影响发版。
+
+影响面：只有「非用户主动停止」的收尾路径会漏复位，用户点停止按钮是正常的。
+
+我先记一条 TODO：\`finally\` 里的复位改为无条件执行。下次改流式相关代码时顺手带上。`,
+}
+
+export const SHOWCASE_STEPS: Record<ShowcaseIntent, ShowcaseStep> = {
+  start: INVESTIGATE,
+  reproduce: REPRODUCE,
+  propose: PROPOSE,
+  approve: FIXED,
+  decline: DECLINED,
+  defer: DEFERRED,
+}
+
+

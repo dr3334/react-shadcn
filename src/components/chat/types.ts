@@ -9,6 +9,8 @@ export type ChatMessage = {
   time: string
   status?: "streaming" | "stopped"
   parts?: AiPart[]
+  /** 正文之后才出现的 part，例如回答末尾的 follow-up 建议。 */
+  trailingParts?: AiPart[]
 }
 
 export type Conversation = {

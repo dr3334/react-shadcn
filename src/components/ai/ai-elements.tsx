@@ -1,295 +1,165 @@
 import * as React from "react"
 import {
-  AlertTriangle,
   ArrowUp,
-  Bot,
+  ArrowUpRight,
   Brain,
-  Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Circle,
+  CircleX,
   Clock3,
-  ExternalLink,
   FileCode2,
   FilePlus2,
+  FileText,
   FileX2,
+  FlaskConical,
+  Folder,
+  FolderOpen,
   GitBranch,
+  Globe,
   ListChecks,
+  ListTodo,
   Loader2,
-  ShieldCheck,
-  Sparkles,
+  Plus,
+  Route,
+  Search,
   SquareTerminal,
-  TestTube2,
   Wrench,
-  X,
   XCircle,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
+import { cn } from "@/lib/utils"
+import type { AiPart, TaskStatus } from "@/lib/ai-types"
+import {
+  Attachment,
+  AttachmentContent,
+  AttachmentMedia,
+  AttachmentTitle,
+} from "@/components/ui/attachment"
 import { Button } from "@/components/ui/button"
+import {
+  CodeBlock,
+  CodeBlockContent,
+} from "@/components/ui/code-block"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Textarea } from "@/components/ui/textarea"
-import type { TaskStatus } from "@/lib/ai-types"
-import { cn } from "@/lib/utils"
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupText,
+  InputGroupTextarea,
+} from "@/components/ui/input-group"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item"
+import { Marker, MarkerContent } from "@/components/ui/marker"
+import { Progress } from "@/components/ui/progress"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
 
-type IconComponent = React.ComponentType<{ className?: string }>
+type Part<T extends AiPart["type"]> = Extract<AiPart, { type: T }>
 
-function Surface({
-  children,
-  className,
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-xl border bg-card p-3 text-sm shadow-sm",
-        className
-      )}
-    >
-      {children}
-    </div>
-  )
+function traceStatus(
+  status: TaskStatus
+): "error" | "running" | "pending" | undefined {
+  if (status === "error") return "error"
+  if (status === "running") return "running"
+  if (status === "pending") return "pending"
+  return undefined
 }
 
-function SurfaceHeader({
-  icon: Icon,
-  title,
-  meta,
-  status,
-}: {
-  icon: IconComponent
-  title: string
-  meta?: string
-  status?: React.ReactNode
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Icon className="size-3.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-medium">{title}</p>
-        {meta ? (
-          <p className="truncate text-[10px] text-muted-foreground">{meta}</p>
-        ) : null}
-      </div>
-      {status}
-    </div>
-  )
+function stepIcon(status: TaskStatus) {
+  if (status === "done") return <CheckCircle2 />
+  if (status === "error") return <CircleX />
+  if (status === "running") return <Loader2 className="animate-spin" />
+  return <Circle />
 }
 
-function CodeSample({
-  label,
-  code,
-  tone = "default",
-}: {
-  label: string
-  code: string
-  tone?: "default" | "error"
-}) {
+/* -------------------------------------------------------------------------- */
+/* Prompt Input                                                               */
+/* -------------------------------------------------------------------------- */
+
+export function PromptInputDemo({ part }: { part: Part<"prompt-input"> }) {
   return (
-    <div>
-      <p className="mb-1 text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-        {label}
-      </p>
-      <pre
-        className={cn(
-          "max-h-48 overflow-auto rounded-lg border p-2 font-mono text-[11px] leading-5",
-          tone === "error"
-            ? "border-destructive/30 bg-destructive/5 text-destructive"
-            : "bg-muted/50"
+    <form onSubmit={(event) => event.preventDefault()} className="w-full">
+      <InputGroup>
+        {part.attachments.length > 0 && (
+          <div className="flex w-full flex-wrap justify-start gap-1.5 px-3 pt-3">
+            {part.attachments.map((attachment) => (
+              <Attachment
+                key={attachment}
+                size="xs"
+                state="done"
+                className="min-w-0"
+              >
+                <AttachmentMedia>
+                  <FileText />
+                </AttachmentMedia>
+                <AttachmentContent>
+                  <AttachmentTitle>{attachment}</AttachmentTitle>
+                </AttachmentContent>
+              </Attachment>
+            ))}
+          </div>
         )}
-      >
-        {code}
-      </pre>
-    </div>
-  )
-}
-
-function statusIcon(status: TaskStatus) {
-  switch (status) {
-    case "done":
-      return <CheckCircle2 className="size-3.5 text-emerald-600" />
-    case "running":
-      return <Loader2 className="size-3.5 animate-spin text-amber-600" />
-    case "error":
-      return <XCircle className="size-3.5 text-destructive" />
-    default:
-      return <Circle className="size-3.5 text-muted-foreground/50" />
-  }
-}
-
-function StepList({
-  items,
-}: {
-  items: { title: string; status: TaskStatus }[]
-}) {
-  return (
-    <div className="space-y-1.5">
-      {items.map((item) => (
-        <div key={item.title} className="flex items-center gap-2">
-          {statusIcon(item.status)}
-          <span
-            className={cn(
-              "text-xs",
-              item.status === "done" && "text-muted-foreground line-through"
-            )}
+        <InputGroupTextarea className="p-3" placeholder={part.placeholder} />
+        <InputGroupAddon align="block-end">
+          <InputGroupButton
+            variant="outline"
+            size="icon-sm"
+            className="rounded-full"
+            aria-label="添加附件"
           >
-            {item.title}
-          </span>
-        </div>
-      ))}
-    </div>
+            <Plus />
+          </InputGroupButton>
+          <InputGroupButton
+            type="submit"
+            variant="default"
+            size="icon-sm"
+            className="ml-auto rounded-full"
+            aria-label="发送"
+          >
+            <ArrowUp />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+    </form>
   )
 }
 
-export function Chat({
-  children,
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      role="log"
-      aria-live="polite"
-      aria-label="对话内容"
-      className={cn("flex flex-col gap-6", className)}
-      {...props}
-    >
-      {children}
-    </div>
-  )
-}
-
-export function Message({
-  children,
-  align = "start",
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLElement> & {
-  align?: "start" | "end"
-}) {
-  return (
-    <article
-      className={cn(
-        "group flex gap-3",
-        align === "end" && "justify-end",
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </article>
-  )
-}
-
-export function MessageContent({
-  children,
-  className,
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <div className={cn("min-w-0 max-w-[min(82%,680px)]", className)}>
-      {children}
-    </div>
-  )
-}
-
-export function PromptInput({
-  children,
-  className,
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-2xl border bg-background p-2 shadow-sm",
-        className
-      )}
-    >
-      {children}
-    </div>
-  )
-}
-
-export function PromptInputTextarea(
-  props: React.ComponentProps<typeof Textarea>
-) {
-  return (
-    <Textarea
-      {...props}
-      className={cn(
-        "min-h-14 resize-none border-0 bg-transparent px-2 py-3 text-sm shadow-none focus-visible:ring-0",
-        props.className
-      )}
-    />
-  )
-}
-
-export function PromptInputToolbar({
-  children,
-  className,
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <div className={cn("flex items-center justify-between gap-2 px-1 pb-1", className)}>
-      {children}
-    </div>
-  )
-}
-
-export function PromptInputSubmit({
-  children,
-  className,
-  ...props
-}: React.ComponentProps<typeof Button>) {
-  return (
-    <Button
-      size="icon"
-      className={cn("size-8 rounded-lg", className)}
-      {...props}
-    >
-      {children ?? <ArrowUp className="size-4" />}
-    </Button>
-  )
-}
-
-export function Suggestion({
-  children,
-  onClick,
-  className,
-}: {
-  children: React.ReactNode
-  onClick?: () => void
-  className?: string
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "rounded-full border bg-background px-3 py-1.5 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:border-ring/40 hover:bg-accent hover:text-accent-foreground",
-        className
-      )}
-    >
-      {children}
-    </button>
-  )
-}
+/* -------------------------------------------------------------------------- */
+/* Suggestion                                                                 */
+/* -------------------------------------------------------------------------- */
 
 export function SuggestionList({
   items,
@@ -297,688 +167,799 @@ export function SuggestionList({
   className,
 }: {
   items: string[]
-  onSelect?: (item: string) => void
-  className?: string
-}) {
-  return (
-    <div className={cn("flex flex-wrap gap-2", className)}>
-      {items.map((item) => (
-        <Suggestion key={item} onClick={() => onSelect?.(item)}>
-          {item}
-        </Suggestion>
-      ))}
-    </div>
-  )
-}
-
-export function ModelSelector({
-  selected,
-  options,
-  onSelect,
-  className,
-}: {
-  selected: string
-  options: { name: string; description?: string }[]
-  onSelect?: (name: string) => void
-  className?: string
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            "flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
-            className
-          )}
-        >
-          <Sparkles className="size-3.5" />
-          {selected}
-          <ChevronDown className="size-3" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuLabel>选择模型</DropdownMenuLabel>
-        {options.map((option) => (
-          <DropdownMenuItem
-            key={option.name}
-            onClick={() => onSelect?.(option.name)}
-          >
-            <span className="flex size-4 items-center justify-center">
-              {selected === option.name ? (
-                <Check className="size-3.5" />
-              ) : null}
-            </span>
-            <span className="flex flex-col">
-              <span>{option.name}</span>
-              {option.description ? (
-                <span className="text-[10px] text-muted-foreground">
-                  {option.description}
-                </span>
-              ) : null}
-            </span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-export function Reasoning({
-  text,
-  running,
-  className,
-}: {
-  text: string
-  running?: boolean
-  className?: string
-}) {
-  const [open, setOpen] = React.useState(running ?? false)
-
-  return (
-    <Surface className={cn("bg-muted/30", className)}>
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 text-left"
-      >
-        {running ? (
-          <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-        ) : (
-          <CheckCircle2 className="size-3.5 text-emerald-600" />
-        )}
-        <span className="text-xs font-medium">
-          {running ? "Thinking..." : "Thought for 3s"}
-        </span>
-        <ChevronDown
-          className={cn(
-            "ml-auto size-3.5 text-muted-foreground transition-transform",
-            open && "rotate-180"
-          )}
-        />
-      </button>
-      {open ? (
-        <p className="mt-2 whitespace-pre-wrap border-t pt-2 text-xs leading-5 text-muted-foreground">
-          {text}
-        </p>
-      ) : null}
-    </Surface>
-  )
-}
-
-export function ChainOfThought({
-  steps,
-  className,
-}: {
-  steps: { title: string; detail: string }[]
-  className?: string
-}) {
-  const [open, setOpen] = React.useState(true)
-
-  return (
-    <Surface className={className}>
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 text-left"
-      >
-        <ListChecks className="size-3.5 text-muted-foreground" />
-        <span className="text-xs font-medium">{steps.length} steps</span>
-        <ChevronDown
-          className={cn(
-            "ml-auto size-3.5 text-muted-foreground transition-transform",
-            open && "rotate-180"
-          )}
-        />
-      </button>
-      {open ? (
-        <ol className="mt-2 space-y-2 border-t pt-2">
-          {steps.map((step, index) => (
-            <li key={step.title} className="flex gap-2">
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground">
-                {index + 1}
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-medium">{step.title}</p>
-                <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
-                  {step.detail}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-    </Surface>
-  )
-}
-
-export function Plan({
-  items,
-  className,
-}: {
-  items: { title: string; status: TaskStatus }[]
-  className?: string
-}) {
-  const done = items.filter((item) => item.status === "done").length
-
-  return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={ListChecks}
-        title="Plan"
-        meta={`${done}/${items.length} completed`}
-      />
-      <div className="mt-2 border-t pt-2">
-        <StepList items={items} />
-      </div>
-    </Surface>
-  )
-}
-
-export function Task({
-  items,
-  className,
-}: {
-  items: { title: string; status: TaskStatus }[]
-  className?: string
-}) {
-  return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={CheckCircle2}
-        title="Task"
-        meta="按执行顺序记录"
-      />
-      <div className="mt-2 border-t pt-2">
-        <StepList items={items} />
-      </div>
-    </Surface>
-  )
-}
-
-export function Tool({
-  name,
-  input,
-  output,
-  state,
-  className,
-}: {
-  name: string
-  input: string
-  output?: string
-  state: "running" | "done" | "error"
-  className?: string
-}) {
-  return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={Wrench}
-        title={`Tool · ${name}`}
-        status={
-          <Badge
-            variant={
-              state === "error"
-                ? "destructive"
-                : state === "running"
-                  ? "secondary"
-                  : "subtle"
-            }
-          >
-            {state}
-          </Badge>
-        }
-      />
-      <div className="mt-2 space-y-2">
-        <CodeSample label="Input" code={input} />
-        {output ? (
-          <CodeSample
-            label="Output"
-            code={output}
-            tone={state === "error" ? "error" : "default"}
-          />
-        ) : null}
-      </div>
-    </Surface>
-  )
-}
-
-export function Confirmation({
-  title,
-  description,
-  command,
-  className,
-}: {
-  title: string
-  description: string
-  command: string
-  className?: string
-}) {
-  const [decision, setDecision] = React.useState<
-    "pending" | "approved" | "rejected"
-  >("pending")
-
-  return (
-    <Surface
-      className={cn("border-amber-500/40 bg-amber-500/5", className)}
-    >
-      <SurfaceHeader
-        icon={ShieldCheck}
-        title={title}
-        status={<Badge variant="outline">需要确认</Badge>}
-      />
-      <p className="mt-2 text-xs leading-5 text-muted-foreground">
-        {description}
-      </p>
-      <pre className="mt-2 overflow-auto rounded-lg border border-amber-500/20 bg-background/70 p-2 font-mono text-[11px]">
-        {command}
-      </pre>
-      {decision === "pending" ? (
-        <div className="mt-3 flex gap-2">
-          <Button size="sm" onClick={() => setDecision("approved")}>
-            <Check className="size-3.5" />
-            批准
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setDecision("rejected")}
-          >
-            <X className="size-3.5" />
-            拒绝
-          </Button>
-        </div>
-      ) : (
-        <Badge
-          variant={decision === "approved" ? "subtle" : "destructive"}
-          className="mt-3"
-        >
-          {decision === "approved" ? "已批准" : "已拒绝"}
-        </Badge>
-      )}
-    </Surface>
-  )
-}
-
-export function Terminal({
-  command,
-  output,
-  state = "done",
-  className,
-}: {
-  command: string
-  output: string
-  state?: "done" | "error"
+  onSelect?: (suggestion: string) => void
   className?: string
 }) {
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-100 shadow-sm",
+        "flex gap-2 overflow-x-auto overscroll-x-contain",
+        "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         className
       )}
     >
-      <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2">
-        <SquareTerminal className="size-3.5 text-zinc-400" />
-        <span className="truncate font-mono text-[11px] text-zinc-300">
-          {command}
-        </span>
-        <Badge
-          variant={state === "error" ? "destructive" : "secondary"}
-          className="ml-auto h-4 px-1.5 text-[9px]"
+      {items.map((suggestion) => (
+        <Button
+          key={suggestion}
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={() => onSelect?.(suggestion)}
         >
-          {state}
-        </Badge>
-      </div>
-      <pre className="max-h-56 overflow-auto p-3 font-mono text-[11px] leading-5 text-zinc-300">
-        {output}
-      </pre>
+          {suggestion}
+        </Button>
+      ))}
     </div>
   )
 }
 
-export function StackTrace({
-  error,
-  frames,
-  className,
-}: {
-  error: string
-  frames: { file: string; line: number; fn: string }[]
-  className?: string
-}) {
-  return (
-    <Surface
-      className={cn("border-destructive/30 bg-destructive/[0.03]", className)}
-    >
-      <SurfaceHeader
-        icon={AlertTriangle}
-        title="Stack Trace"
-        status={<Badge variant="destructive">error</Badge>}
-      />
-      <p className="mt-2 font-mono text-[11px] leading-5 text-destructive">
-        {error}
-      </p>
-      <div className="mt-2 space-y-1 border-t border-destructive/20 pt-2">
-        {frames.map((frame) => (
-          <p
-            key={`${frame.file}-${frame.line}`}
-            className="font-mono text-[10px] leading-5 text-muted-foreground"
-          >
-            at {frame.fn} ({frame.file}:{frame.line})
-          </p>
-        ))}
-      </div>
-    </Surface>
-  )
-}
+/* -------------------------------------------------------------------------- */
+/* Model Selector                                                             */
+/* -------------------------------------------------------------------------- */
 
-export function TestResults({
-  tests,
-  className,
-}: {
-  tests: { name: string; status: "passed" | "failed" }[]
-  className?: string
-}) {
-  const passed = tests.filter((test) => test.status === "passed").length
+export function ModelSelector({ part }: { part: Part<"model-selector"> }) {
+  const [model, setModel] = React.useState(part.selected)
+  const current = part.options.find((option) => option.name === model)
 
   return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={TestTube2}
-        title="Test Results"
-        meta={`${passed}/${tests.length} passed`}
-        status={
-          <Badge variant={passed === tests.length ? "subtle" : "destructive"}>
-            {tests.length - passed} failed
-          </Badge>
-        }
-      />
-      <div className="mt-2 space-y-1.5 border-t pt-2">
-        {tests.map((test) => (
-          <div key={test.name} className="flex items-center gap-2">
-            {test.status === "passed" ? (
-              <CheckCircle2 className="size-3.5 text-emerald-600" />
-            ) : (
-              <XCircle className="size-3.5 text-destructive" />
-            )}
-            <span className="text-xs">{test.name}</span>
-            <span className="ml-auto text-[10px] text-muted-foreground">
-              {test.status}
-            </span>
-          </div>
-        ))}
-      </div>
-    </Surface>
-  )
-}
-
-export function Subagent({
-  name,
-  task,
-  status,
-  result,
-  className,
-}: {
-  name: string
-  task: string
-  status: "running" | "done"
-  result?: string
-  className?: string
-}) {
-  return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={Bot}
-        title={name}
-        meta={task}
-        status={
-          <Badge variant={status === "running" ? "secondary" : "subtle"}>
-            {status}
-          </Badge>
-        }
-      />
-      {result ? (
-        <div className="mt-2 rounded-lg bg-muted/60 p-2 text-[11px] leading-5 text-muted-foreground">
-          {result}
-        </div>
-      ) : null}
-    </Surface>
-  )
-}
-
-export function Context({
-  items,
-  total,
-  className,
-}: {
-  items: { label: string; tokens: number }[]
-  total: number
-  className?: string
-}) {
-  const used = items.reduce((sum, item) => sum + item.tokens, 0)
-  const percent = Math.min(100, Math.round((used / total) * 100))
-
-  return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={Brain}
-        title="Context"
-        meta={`${used.toLocaleString()} / ${total.toLocaleString()} tokens`}
-        status={<Badge variant="outline">{percent}%</Badge>}
-      />
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full bg-primary transition-all"
-          style={{ width: `${percent}%` }}
+    <div className="w-full">
+      <InputGroup>
+        <InputGroupTextarea
+          className="p-3"
+          placeholder="Ask the agent to change your code..."
+          readOnly
         />
-      </div>
-      <div className="mt-2 space-y-1">
-        {items.map((item) => (
-          <div
-            key={item.label}
-            className="flex items-center justify-between text-[10px] text-muted-foreground"
-          >
-            <span>{item.label}</span>
-            <span>{item.tokens.toLocaleString()}</span>
+        <InputGroupAddon align="block-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <InputGroupButton variant="ghost" size="sm">
+                <span className="font-medium">{model}</span>
+                <ChevronDown className="opacity-60" />
+              </InputGroupButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" side="top" className="w-56">
+              <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
+                {part.options.map((option) => (
+                  <DropdownMenuRadioItem
+                    key={option.name}
+                    value={option.name}
+                    className="flex-col items-start gap-0.5"
+                  >
+                    <span className="font-medium">{option.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {option.description}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="ml-auto flex items-center gap-1.5">
+            <InputGroupText className="hidden sm:inline">
+              {current?.description}
+            </InputGroupText>
+            <InputGroupButton
+              type="submit"
+              variant="default"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label="发送"
+            >
+              <ArrowUp />
+            </InputGroupButton>
           </div>
-        ))}
-      </div>
-    </Surface>
+        </InputGroupAddon>
+      </InputGroup>
+    </div>
   )
 }
 
-export function Sources({
-  items,
-  className,
-}: {
-  items: { title: string; url: string; description?: string }[]
-  className?: string
-}) {
-  return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={ExternalLink}
-        title="Sources"
-        meta={`${items.length} 条来源`}
-      />
-      <div className="mt-2 space-y-2 border-t pt-2">
-        {items.map((item) => (
-          <a
-            key={item.url}
-            href={item.url}
-            target="_blank"
-            rel="noreferrer"
-            className="group block rounded-lg border border-transparent px-2 py-1.5 transition-colors hover:border-border hover:bg-muted/50"
-          >
-            <span className="flex items-center gap-1.5 text-xs font-medium">
-              {item.title}
-              <ExternalLink className="size-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-            </span>
-            {item.description ? (
-              <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                {item.description}
-              </span>
-            ) : null}
-          </a>
-        ))}
-      </div>
-    </Surface>
-  )
-}
+/* -------------------------------------------------------------------------- */
+/* Reasoning                                                                  */
+/* -------------------------------------------------------------------------- */
 
-export function InlineCitation({
-  text,
-  citations,
-  className,
-}: {
-  text: string
-  citations: { label: string; source: string }[]
-  className?: string
-}) {
-  return (
-    <Surface className={className}>
-      <p className="text-sm leading-6">
-        {text}
-        {citations.map((citation) => (
-          <button
-            key={citation.label}
-            type="button"
-            title={citation.source}
-            className="mx-0.5 inline-flex size-4 items-center justify-center rounded bg-accent align-super text-[9px] font-medium text-accent-foreground"
-          >
-            {citation.label}
-          </button>
-        ))}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-1.5 border-t pt-2">
-        {citations.map((citation) => (
-          <Badge key={citation.label} variant="outline" className="font-normal">
-            [{citation.label}] {citation.source}
-          </Badge>
-        ))}
-      </div>
-    </Surface>
-  )
-}
-
-export function FileTree({
-  files,
-  className,
-}: {
-  files: {
-    path: string
-    status: "added" | "modified" | "deleted"
-  }[]
-  className?: string
-}) {
-  const iconFor = {
-    added: FilePlus2,
-    modified: FileCode2,
-    deleted: FileX2,
+export function Reasoning({ part }: { part: Part<"reasoning"> }) {
+  if (!part.text) {
+    return (
+      <Trace>
+        <TraceLine status={part.running ? "running" : undefined}>
+          <TraceIcon>
+            <Brain />
+          </TraceIcon>
+          <TraceTitle>Thinking…</TraceTitle>
+        </TraceLine>
+      </Trace>
+    )
   }
 
   return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={FileCode2}
-        title="File Tree"
-        meta={`${files.length} files changed`}
-      />
-      <div className="mt-2 space-y-1 border-t pt-2 font-mono text-[11px]">
-        {files.map((file) => {
-          const Icon = iconFor[file.status]
-          return (
-            <div key={file.path} className="flex items-center gap-2">
-              <Icon
-                className={cn(
-                  "size-3.5",
-                  file.status === "added" && "text-emerald-600",
-                  file.status === "modified" && "text-amber-600",
-                  file.status === "deleted" && "text-destructive"
-                )}
-              />
-              <span className="truncate">{file.path}</span>
-              <span className="ml-auto text-[9px] uppercase tracking-wide text-muted-foreground">
-                {file.status}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-    </Surface>
+    <Trace>
+      <TraceCollapsible defaultOpen={part.running === true}>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={part.running ? "running" : undefined}>
+            <TraceIcon>
+              <Brain />
+            </TraceIcon>
+            <TraceTitle>Thought for a few seconds</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <p className="whitespace-pre-wrap">{part.text}</p>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   )
 }
 
-export function Queue({
-  groups,
-  className,
-}: {
-  groups: {
-    title: string
-    items: { title: string; status: TaskStatus }[]
-  }[]
-  className?: string
-}) {
+/* -------------------------------------------------------------------------- */
+/* Chain of Thought                                                           */
+/* -------------------------------------------------------------------------- */
+
+export function ChainOfThought({ part }: { part: Part<"chain-of-thought"> }) {
   return (
-    <Surface className={className}>
-      <SurfaceHeader
-        icon={ListChecks}
-        title="Queue"
-        meta="等待中与已完成"
-      />
-      <div className="mt-2 grid gap-3 border-t pt-2 sm:grid-cols-2">
-        {groups.map((group) => (
-          <div key={group.title}>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              {group.title}
-            </p>
-            <div className="space-y-1.5">
-              {group.items.map((item) => (
-                <div key={item.title} className="flex items-center gap-2">
-                  {statusIcon(item.status)}
-                  <span className="text-xs">{item.title}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </Surface>
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <ListChecks />
+            </TraceIcon>
+            <TraceTitle>
+              Researched {part.steps.length}{" "}
+              {part.steps.length === 1 ? "step" : "steps"}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace>
+            {part.steps.map((step) => (
+              <TraceLine key={step.title}>
+                <TraceIcon>
+                  <Search />
+                </TraceIcon>
+                <TraceTitle>{step.title}</TraceTitle>
+                <TraceDescription className="shrink truncate">
+                  {step.detail}
+                </TraceDescription>
+              </TraceLine>
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   )
 }
 
-export function Checkpoint({
-  title,
-  description,
-  time,
-  className,
-}: {
-  title: string
-  description: string
-  time: string
-  className?: string
-}) {
+/* -------------------------------------------------------------------------- */
+/* Context                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export function Context({ part }: { part: Part<"context"> }) {
+  const used = part.items.reduce((sum, item) => sum + item.tokens, 0)
+  const percent = part.total > 0 ? Math.round((used / part.total) * 100) : 0
+
   return (
-    <Surface className={className}>
-      <div className="flex gap-3">
-        <div className="flex flex-col items-center">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
-            <GitBranch className="size-3.5" />
+    <HoverCard openDelay={10} closeDelay={100}>
+      <HoverCardTrigger asChild>
+        <Button variant="outline" size="sm" className="w-fit">
+          {percent}% context
+        </Button>
+      </HoverCardTrigger>
+      <HoverCardContent className="flex w-64 flex-col gap-3">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="font-medium">Context</span>
+          <span className="text-muted-foreground">
+            {used.toLocaleString()} / {part.total.toLocaleString()}
           </span>
-          <span className="mt-1 h-full min-h-6 w-px bg-border" />
         </div>
-        <div className="min-w-0 flex-1 pb-1">
-          <div className="flex items-start gap-2">
-            <p className="text-xs font-medium">{title}</p>
-            <Badge variant="outline" className="ml-auto h-4 shrink-0 px-1.5 text-[9px]">
-              <Clock3 className="mr-1 size-2.5" />
-              {time}
-            </Badge>
+        <Progress value={percent} aria-label="Context used" />
+        <dl className="flex flex-col gap-1.5 text-xs">
+          {part.items.map((item) => (
+            <div
+              key={item.label}
+              className="flex items-center justify-between gap-3"
+            >
+              <dt className="text-muted-foreground">{item.label}</dt>
+              <dd className="tabular-nums text-muted-foreground">
+                {item.tokens.toLocaleString()}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </HoverCardContent>
+    </HoverCard>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Plan / Task                                                                */
+/* -------------------------------------------------------------------------- */
+
+function StepTrace({ items }: { items: Part<"plan">["items"] }) {
+  return (
+    <Trace>
+      {items.map((item) => (
+        <TraceLine key={item.title} status={traceStatus(item.status)}>
+          <TraceIcon>{stepIcon(item.status)}</TraceIcon>
+          <TraceTitle>{item.title}</TraceTitle>
+        </TraceLine>
+      ))}
+    </Trace>
+  )
+}
+
+export function Plan({ part }: { part: Part<"plan"> }) {
+  const done = part.items.filter((item) => item.status === "done").length
+  const running = part.items.some((item) => item.status === "running")
+
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={running ? "running" : undefined}>
+            <TraceIcon>
+              <Route />
+            </TraceIcon>
+            <TraceTitle>Plan</TraceTitle>
+            <TraceDescription>
+              {done} of {part.items.length} done
+            </TraceDescription>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <StepTrace items={part.items} />
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+export function Task({ part }: { part: Part<"task"> }) {
+  const done = part.items.filter((item) => item.status === "done").length
+  const running = part.items.some((item) => item.status === "running")
+
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={running ? "running" : undefined}>
+            <TraceIcon>
+              <ListTodo />
+            </TraceIcon>
+            <TraceTitle>Task</TraceTitle>
+            <TraceDescription>
+              {done} of {part.items.length} done
+            </TraceDescription>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <StepTrace items={part.items} />
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tool                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export function Tool({ part }: { part: Part<"tool"> }) {
+  const failed = part.state === "error"
+  const label =
+    failed ? "Failed to run" : part.state === "running" ? "Running" : "Ran"
+
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={failed ? "error" : traceStatus(part.state)}>
+            <TraceIcon>
+              <Wrench />
+            </TraceIcon>
+            <TraceTitle>
+              {label} {part.input}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {part.output ?? part.input}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Terminal                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function Terminal({ part }: { part: Part<"terminal"> }) {
+  const failed = part.state === "error"
+
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={failed ? "error" : undefined}>
+            <TraceIcon>
+              <SquareTerminal />
+            </TraceIcon>
+            <TraceTitle>
+              {failed
+                ? `${part.command} exited with code 1`
+                : `Ran ${part.command}`}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap className="max-h-64">
+              {part.output}
+            </CodeBlockContent>
+          </CodeBlock>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Stack Trace                                                                */
+/* -------------------------------------------------------------------------- */
+
+export function StackTrace({ part }: { part: Part<"stack-trace"> }) {
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status="error">
+            <TraceIcon>
+              <CircleX />
+            </TraceIcon>
+            <TraceTitle>Failed: {part.error}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <div className="flex flex-col gap-2 rounded-md bg-muted p-3 font-mono text-xs">
+            <p className="text-destructive">{part.error}</p>
+            <ol>
+              {part.frames.map((frame) => (
+                <li
+                  key={`${frame.file}:${frame.line}`}
+                  className="text-foreground"
+                >
+                  at {frame.fn} ({frame.file}:{frame.line})
+                </li>
+              ))}
+            </ol>
           </div>
-          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-            {description}
-          </p>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Test Results                                                               */
+/* -------------------------------------------------------------------------- */
+
+export function TestResults({ part }: { part: Part<"test-results"> }) {
+  const failed = part.tests.filter((test) => test.status === "failed").length
+
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen={failed > 0}>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={failed > 0 ? "error" : undefined}>
+            <TraceIcon>
+              <FlaskConical />
+            </TraceIcon>
+            <TraceTitle>
+              Ran {part.tests.length} tests
+              {failed > 0 ? `, ${failed} failed` : ""}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace>
+            {part.tests.map((test) =>
+              test.status === "passed" ? (
+                <TraceLine key={test.name}>
+                  <TraceIcon>
+                    <CheckCircle2 />
+                  </TraceIcon>
+                  <TraceTitle>{test.name}</TraceTitle>
+                </TraceLine>
+              ) : (
+                <TraceCollapsible key={test.name}>
+                  <TraceCollapsibleTrigger>
+                    <TraceLine status="error">
+                      <TraceIcon>
+                        <XCircle />
+                      </TraceIcon>
+                      <TraceTitle>{test.name}</TraceTitle>
+                    </TraceLine>
+                  </TraceCollapsibleTrigger>
+                  <TraceCollapsibleContent>
+                    <CodeBlock size="sm">
+                      <CodeBlockContent wrap className="max-h-64">
+                        {test.message ?? "Test failed"}
+                      </CodeBlockContent>
+                    </CodeBlock>
+                  </TraceCollapsibleContent>
+                </TraceCollapsible>
+              )
+            )}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Subagent                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function Subagent({ part }: { part: Part<"subagent"> }) {
+  const running = part.status === "running"
+
+  return (
+    <Trace>
+      <TraceCollapsible defaultOpen>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={running ? "running" : undefined}>
+            <TraceIcon>
+              {running ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
+            </TraceIcon>
+            <TraceTitle>Ran the {part.name} agent</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="flex flex-col gap-3">
+          <Trace>
+            <TraceLine>
+              <TraceIcon>
+                <GitBranch />
+              </TraceIcon>
+              <TraceTitle>{part.task}</TraceTitle>
+            </TraceLine>
+          </Trace>
+          {part.result ? (
+            <p className="text-sm text-muted-foreground">{part.result}</p>
+          ) : null}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sources                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export function Sources({ part }: { part: Part<"sources"> }) {
+  return (
+    <Trace>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <Globe />
+            </TraceIcon>
+            <TraceTitle>
+              Used {part.items.length}{" "}
+              {part.items.length === 1 ? "source" : "sources"}
+            </TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace>
+            {part.items.map((source) => (
+              <a
+                key={source.title}
+                href={source.url}
+                target="_blank"
+                rel="noreferrer"
+                className="block"
+              >
+                <TraceLine>
+                  <TraceIcon>
+                    <Globe />
+                  </TraceIcon>
+                  <TraceTitle>{source.title}</TraceTitle>
+                  {source.description ? (
+                    <TraceDescription className="shrink truncate">
+                      {source.description}
+                    </TraceDescription>
+                  ) : null}
+                  <ArrowUpRight className="size-4 shrink-0" />
+                </TraceLine>
+              </a>
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Inline Citation                                                            */
+/* -------------------------------------------------------------------------- */
+
+export function InlineCitation({
+  part,
+}: {
+  part: Part<"inline-citation">
+}) {
+  return (
+    <p className="text-sm leading-6">
+      {part.text}{" "}
+      {part.citations.map((citation) => (
+        <HoverCard key={citation.label} openDelay={10} closeDelay={100}>
+          <HoverCardTrigger asChild>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="mx-0.5 align-baseline"
+            >
+              {citation.label}
+            </Button>
+          </HoverCardTrigger>
+          <HoverCardContent className="flex w-64 flex-col gap-2">
+            <span className="text-sm font-medium">{citation.source}</span>
+            <span className="text-xs text-muted-foreground">
+              引用 {citation.label}
+            </span>
+          </HoverCardContent>
+        </HoverCard>
+      ))}
+    </p>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* File Tree                                                                  */
+/* -------------------------------------------------------------------------- */
+
+type FileTreeNode = {
+  name: string
+  path: string
+  type: "folder" | "file"
+  status?: "added" | "modified" | "deleted"
+  children: FileTreeNode[]
+}
+
+function buildFileTree(files: Part<"file-tree">["files"]): FileTreeNode[] {
+  const root: FileTreeNode[] = []
+
+  for (const file of files) {
+    const segments = file.path.split("/")
+    let level = root
+
+    segments.forEach((segment, index) => {
+      const isFile = index === segments.length - 1
+      const path = segments.slice(0, index + 1).join("/")
+      const type = isFile ? "file" : "folder"
+      let node = level.find(
+        (candidate) => candidate.name === segment && candidate.type === type
+      )
+
+      if (!node) {
+        node = {
+          name: segment,
+          path,
+          type,
+          status: isFile ? file.status : undefined,
+          children: [],
+        }
+        level.push(node)
+      }
+
+      if (!isFile) level = node.children
+    })
+  }
+
+  const sort = (nodes: FileTreeNode[]): FileTreeNode[] => {
+    nodes.sort((a, b) => {
+      if (a.type !== b.type) return a.type === "folder" ? -1 : 1
+      return a.name.localeCompare(b.name)
+    })
+    nodes.forEach((node) => sort(node.children))
+    return nodes
+  }
+
+  return sort(root)
+}
+
+const fileStatusBadge: Record<
+  NonNullable<FileTreeNode["status"]>,
+  { label: string; className: string }
+> = {
+  added: { label: "A", className: "text-accent-foreground" },
+  modified: { label: "M", className: "text-muted-foreground" },
+  deleted: { label: "D", className: "text-destructive" },
+}
+
+function FileTreeIcon({ status }: { status?: FileTreeNode["status"] }) {
+  if (status === "added") return <FilePlus2 />
+  if (status === "deleted") return <FileX2 />
+  if (status === "modified") return <FileCode2 />
+  return <FileText />
+}
+
+function FileTreeFile({ node }: { node: FileTreeNode }) {
+  const badge = node.status ? fileStatusBadge[node.status] : undefined
+
+  return (
+    <Button variant="ghost" size="sm" className="w-full justify-start gap-2">
+      <FileTreeIcon status={node.status} />
+      <span className="truncate">{node.name}</span>
+      {badge ? (
+        <span className={cn("ml-auto text-xs", badge.className)}>
+          {badge.label}
+        </span>
+      ) : null}
+    </Button>
+  )
+}
+
+function FileTreeFolder({ node }: { node: FileTreeNode }) {
+  const [open, setOpen] = React.useState(true)
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="sm" className="w-full justify-start gap-2">
+          <ChevronRight
+            className={cn("size-4 transition-transform", open && "rotate-90")}
+          />
+          {open ? <FolderOpen /> : <Folder />}
+          <span className="truncate">{node.name}</span>
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="flex flex-col gap-0.5 pl-4">
+          {node.children.map((child) =>
+            child.type === "folder" ? (
+              <FileTreeFolder key={child.path} node={child} />
+            ) : (
+              <FileTreeFile key={child.path} node={child} />
+            )
+          )}
         </div>
-      </div>
-    </Surface>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+export function FileTree({ part }: { part: Part<"file-tree"> }) {
+  const nodes = React.useMemo(() => buildFileTree(part.files), [part.files])
+
+  return (
+    <div className="flex w-full flex-col gap-0.5">
+      {nodes.map((node) =>
+        node.type === "folder" ? (
+          <FileTreeFolder key={node.path} node={node} />
+        ) : (
+          <FileTreeFile key={node.path} node={node} />
+        )
+      )}
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Queue                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export function Queue({ part }: { part: Part<"queue"> }) {
+  return (
+    <Trace>
+      {part.groups.map((group, index) => {
+        const done = group.items.every((item) => item.status === "done")
+
+        return (
+          <TraceCollapsible key={group.title} defaultOpen={index === 0}>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>{done ? <ListChecks /> : <ListTodo />}</TraceIcon>
+                <TraceTitle>{group.title}</TraceTitle>
+                <TraceDescription>{group.items.length}</TraceDescription>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <StepTrace items={group.items} />
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+        )
+      })}
+    </Trace>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Checkpoint                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export function Checkpoint({ part }: { part: Part<"checkpoint"> }) {
+  return (
+    <Marker variant="separator">
+      <MarkerContent className="inline-flex flex-wrap items-center gap-2">
+        <span className="font-medium text-foreground">{part.title}</span>
+        <span className="text-muted-foreground">{part.description}</span>
+        <span className="inline-flex items-center gap-1 text-muted-foreground/70">
+          <Clock3 className="size-3.5" />
+          {part.time}
+        </span>
+      </MarkerContent>
+    </Marker>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Confirmation                                                               */
+/* -------------------------------------------------------------------------- */
+
+export function Confirmation({
+  part,
+  onDecide,
+}: {
+  part: Part<"confirmation">
+  onDecide?: (decision: "approved" | "denied") => void
+}) {
+  const [decision, setDecision] = React.useState<"approved" | "denied" | null>(
+    null
+  )
+
+  function decide(next: "approved" | "denied") {
+    setDecision(next)
+    onDecide?.(next)
+  }
+
+  return (
+    <Item variant="outline" size="sm">
+      <ItemMedia variant="icon">
+        {decision === "approved" ? (
+          <CheckCircle2 />
+        ) : decision === "denied" ? (
+          <XCircle />
+        ) : (
+          <SquareTerminal />
+        )}
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{part.title}</ItemTitle>
+        <ItemDescription>{part.description}</ItemDescription>
+        <span className="truncate font-mono text-xs text-muted-foreground">
+          {part.command}
+        </span>
+      </ItemContent>
+      <ItemActions>
+        {decision ? (
+          <span className="text-xs text-muted-foreground">
+            {decision === "approved" ? "已批准" : "已拒绝"}
+          </span>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => decide("denied")}
+            >
+              拒绝
+            </Button>
+            <Button size="sm" onClick={() => decide("approved")}>
+              批准
+            </Button>
+          </>
+        )}
+      </ItemActions>
+    </Item>
   )
 }

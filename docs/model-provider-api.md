@@ -322,16 +322,58 @@ const provider =
 - SSE 代理需要关闭缓冲，设置 `X-Accel-Buffering: no`。
 - 错误响应不要回传上游堆栈，前端只展示用户可理解的信息。
 
-## 9. 与官方 AI Elements 源码的关系
+## 9. 与官方 AI Elements 的关系
 
-官方 AI Elements 是 21 个可复制的 pattern，不是 npm 包。本项目在 `src/components/ai/ai-elements.tsx` 中按官方命名和结构实现了本地版本，底层复用现有 shadcn primitives，目的是让 21 类提示词都能离线触发对应组件。
+官方 AI Elements 是 21 个可复制的 pattern，不是 npm 包。本项目已经接入官方基础组件（从 shadcn registry 的 `radix-rhea` 版本下载并适配）：
 
-后续如果要替换成官方源码：
+| 官方基础组件 | 文件 |
+|---|---|
+| `message` | `src/components/ui/message.tsx` |
+| `bubble` | `src/components/ui/bubble.tsx` |
+| `trace` | `src/components/ui/trace.tsx` |
+| `collapsible` | `src/components/ui/collapsible.tsx` |
+| `input-group` | `src/components/ui/input-group.tsx` |
+| `attachment` | `src/components/ui/attachment.tsx` |
+| `message-scroller` | `src/components/ui/message-scroller.tsx` |
 
-1. 保持导出名不变，例如 `Chat`、`Message`、`PromptInput`、`Tool`。
-2. 保持 `AiPartView` 里的 props 映射不变。
-3. 官方依赖的 `message-scroller`、`trace`、`code-block` 等基础组件需要先用 shadcn CLI 安装。
-4. 官方 pattern 通常带 `"use client"` 和 AI SDK 类型；在 Vite 中可去掉指令，并按本项目 `AiPart` 类型适配。
+额外依赖：
+
+- `@shadcn/react`：官方 `MessageScroller` primitive
+- `radix-ui`：官方 `Collapsible` 和 `Slot`
+- `@base-ui/react`：未使用；当前采用 Radix 版本
+- `streamdown`：官方 Markdown 渲染
+- `motion`：消息入场动画
+- `shiki`：已安装，供后续官方高亮 CodeBlock 使用
+
+`src/components/ai/ai-elements.tsx` 现在是 **pattern 组合层**：
+
+- `Chat` → 官方 `MessageScroller` + `MessageScrollerItem`
+- `Message` / `Bubble` → 官方 `message` / `bubble`
+- `PromptInput` → 官方 `input-group` + `attachment`
+- `Reasoning` / `Tool` / `Plan` / `Task` / `TestResults` / `Subagent` / `Queue` / `Checkpoint` → 官方 `trace`
+- `Suggestion` / `ModelSelector` → 官方 `button` + `dropdown-menu` 组合
+- `Terminal` / `StackTrace` / `Context` / `Sources` / `InlineCitation` / `FileTree` → 目前是本地组合，因为官方没有独立基础组件；它们仍使用官方 `Button`、`Badge`、`Trace`、`CodeBlock` 等 primitives
+- 助手文本 → 官方 `streamdown` Markdown
+- 消息入场 → `motion/react`
+- Tool / Terminal / Stack Trace → 官方 `CodeBlock`
+
+### 逐字复制的限制
+
+官方文档里的 21 个 demo 不能原样复制进 Vite 项目，原因包括：
+
+- demo 依赖 `createChat`、`useChat`、`IconPlaceholder`、`MessageAnimations` 等 docs-only 模块
+- 部分示例使用 Tailwind 4 语法（`ring-3`、`wrap-break-word`、`in-*`、`data-open`）
+- 部分示例依赖 AI SDK 的 `UIMessage` / transport
+- 部分 pattern 没有独立基础组件，官方本身也是组合代码
+
+当前实现保留了官方基础组件、pattern 结构和主要 JSX，替换了 docs-only imports 和 Tailwind 类，以保证项目能实际运行。若要求“逐字源码”，需要先在项目里复刻 shadcn docs 的 demo 运行环境。
+
+后续如果要逐字替换成官方 pattern 页面里的示例：
+
+1. 保持 `ai-elements.tsx` 的导出名不变，例如 `Reasoning`、`Tool`、`PromptInput`。
+2. 保持 `AiPartView` 的 props 映射不变。
+3. 从 https://ui.shadcn.com/docs/ai-elements 复制对应 pattern 源码，按 `radix-rhea` 版本安装它声明的基础组件。
+4. 官方 pattern 可能带 `"use client"`、AI SDK 类型和 `motion/react`；在 Vite 中按本项目 `AiPart` 类型适配。
 
 ## 10. 接入检查清单
 

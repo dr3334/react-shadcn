@@ -1,6 +1,8 @@
 import {
   getAiScenario,
   getScenarioReply,
+  getShowcaseIntent,
+  SHOWCASE_STEPS,
   type ScenarioId,
 } from "@/lib/ai-scenarios"
 import type { AiPart } from "@/lib/ai-types"
@@ -19,7 +21,7 @@ export type StreamChatOptions = {
 
 export type StreamEvent =
   | { type: "text-delta"; delta: string }
-  | { type: "part"; part: AiPart }
+  | { type: "part"; part: AiPart; trailing?: boolean }
 
 export interface ModelProvider {
   readonly id: string
@@ -69,30 +71,43 @@ export class MockModelProvider implements ModelProvider {
         ?.content ?? ""
 
     // 先做提示词分类，再决定展示哪些 AI Elements。
-    const matchedScenarios = classifyPrompt(lastUserMessage)
-    const parts = matchedScenarios.flatMap((scenario) =>
-      (getAiScenario(scenario)?.assistantParts ?? []).filter(
-        (part) => part.type !== "text"
-      )
-    )
-    const reply = matchedScenarios.length
-      ? matchedScenarios
-          .map((scenario) => getScenarioReply(scenario))
-          .filter(Boolean)
-          .join("\n\n")
-      : buildMockReply(lastUserMessage, messages, model)
+    // 示例对话按「用户这句话在说什么」走脚本，而不是一次把所有组件倒出来。
+    const showcaseIntent = getShowcaseIntent(lastUserMessage)
+    const isShowcase = showcaseIntent !== null
+    const showcaseStep = isShowcase ? SHOWCASE_STEPS[showcaseIntent] : null
+    const matchedScenarios = isShowcase ? [] : classifyPrompt(lastUserMessage)
+    const parts = showcaseStep
+      ? showcaseStep.parts.filter((part) => part.type !== "text")
+      : matchedScenarios.flatMap((scenario) =>
+          (getAiScenario(scenario)?.assistantParts ?? []).filter(
+            (part) => part.type !== "text"
+          )
+        )
+    const reply = showcaseStep
+      ? showcaseStep.reply
+      : matchedScenarios.length
+        ? matchedScenarios
+            .map((scenario) => getScenarioReply(scenario))
+            .filter(Boolean)
+            .join("\n\n")
+        : buildMockReply(lastUserMessage, messages, model)
     const modelConfig = getChatModel(model)
     const chunkDelay = this.chunkDelayMs ?? modelConfig.chunkDelayMs
+    const partDelay = isShowcase ? 220 : 320
 
     // 首个 token 前的延迟，让 MessageBubble 的输入中动画有机会出现。
     await delay(this.firstTokenDelayMs, signal)
 
+    // 建议类 part 属于「回答之后」的追问，正文流完再下发。
+    const leadingParts = parts.filter((part) => part.type !== "suggestion")
+    const trailingParts = parts.filter((part) => part.type === "suggestion")
+
     // 先逐个下发结构化 part，模拟 Agent 的中间步骤。
-    for (const part of parts) {
+    for (const part of leadingParts) {
       if (signal?.aborted) throw abortError()
 
       yield { type: "part", part }
-      await delay(320, signal)
+      await delay(partDelay, signal)
     }
 
     if (parts.length > 0) {
@@ -112,6 +127,12 @@ export class MockModelProvider implements ModelProvider {
       if (cursor < reply.length) {
         await delay(chunkDelay, signal)
       }
+    }
+
+    for (const part of trailingParts) {
+      if (signal?.aborted) throw abortError()
+
+      yield { type: "part", part, trailing: true }
     }
   }
 }

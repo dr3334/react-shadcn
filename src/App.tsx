@@ -160,6 +160,17 @@ export default function App() {
                 : message
             )
           )
+        } else if (event.trailing) {
+          setMessages((prev) =>
+            prev.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    trailingParts: [...(message.trailingParts ?? []), event.part],
+                  }
+                : message
+            )
+          )
         } else {
           setMessages((prev) =>
             prev.map((message) =>
@@ -215,7 +226,7 @@ export default function App() {
         id: makeId("welcome"),
         role: "assistant",
         content:
-          "新对话已准备好。输入提示词，我会先分类，再展示对应的 AI 组件。",
+          "新对话已准备好。输入提示词，我会先分类，再展示对应的 AI 组件。\n\n想看点真实的，点下面的「跟着排查一个真问题」：从一句线上反馈开始，定位、复现、等你批准、再修复，中间该问你的地方会停下来问。",
         time: formatTime(),
       },
     ])

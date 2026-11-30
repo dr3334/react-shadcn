@@ -67,7 +67,7 @@ export function Sidebar({ activeId, onSelect, onNewChat, mobile }: SidebarProps)
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold tracking-tight">Nova</p>
           <p className="truncate text-[11px] text-muted-foreground">
-            AI Elements · 21 场景
+            AI 组件演示 · 21 场景
           </p>
         </div>
         <DropdownMenu>
