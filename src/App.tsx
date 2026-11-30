@@ -1,0 +1,319 @@
+import { useEffect, useRef, useState } from "react"
+
+import { ChatArea } from "@/components/chat/chat-area"
+import { ConversationDetails } from "@/components/chat/conversation-details"
+import {
+  conversationGroups,
+  initialMessages,
+} from "@/components/chat/data"
+import { Sidebar } from "@/components/chat/sidebar"
+import type { ChatMessage } from "@/components/chat/types"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable"
+import {
+  Sheet,
+  SheetContent,
+} from "@/components/ui/sheet"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { useMediaQuery } from "@/hooks/use-media-query"
+import { getAiScenario } from "@/lib/ai-scenarios"
+import {
+  DEFAULT_MODEL_ID,
+  getChatModelName,
+  type ChatModelId,
+} from "@/lib/models"
+import {
+  isAbortError,
+  mockModelProvider,
+  type ProviderMessage,
+} from "@/lib/mock-model-provider"
+
+type Theme = "light" | "dark"
+
+const allConversations = conversationGroups.flatMap((group) => group.items)
+
+function formatTime() {
+  return new Intl.DateTimeFormat("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date())
+}
+
+function makeId(prefix: string) {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return `${prefix}-${crypto.randomUUID()}`
+  }
+  return `${prefix}-${Date.now()}`
+}
+
+export default function App() {
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages)
+  const [draft, setDraft] = useState("")
+  const [isStreaming, setIsStreaming] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [focusSignal, setFocusSignal] = useState(0)
+  const [activeId, setActiveId] = useState("new")
+  const [model, setModel] = useState<ChatModelId>(DEFAULT_MODEL_ID)
+  const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof window === "undefined") return "light"
+
+    const saved = window.localStorage.getItem("nova-theme")
+    if (saved === "light" || saved === "dark") return saved
+
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light"
+  })
+
+  const isDesktop = useMediaQuery("(min-width: 960px)")
+  const abortRef = useRef<AbortController | null>(null)
+  const streamingId = useRef<string | null>(null)
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark")
+    window.localStorage.setItem("nova-theme", theme)
+  }, [theme])
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
+
+  const activeConversation = allConversations.find((item) => item.id === activeId)
+  const conversationTitle = activeConversation?.title ?? "新对话"
+
+  function stopStreaming() {
+    abortRef.current?.abort()
+    abortRef.current = null
+
+    const id = streamingId.current
+    if (id) {
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.id === id
+            ? {
+                ...message,
+                content: message.content || "已停止生成。",
+                status: "stopped",
+              }
+            : message
+        )
+      )
+    }
+
+    streamingId.current = null
+    setIsStreaming(false)
+  }
+
+  async function handleSend(content?: string) {
+    const text = (content ?? draft).trim()
+    if (!text || isStreaming) return
+
+    const assistantId = makeId("assistant")
+    const userMessage: ChatMessage = {
+      id: makeId("user"),
+      role: "user",
+      content: text,
+      time: formatTime(),
+    }
+    const assistantMessage: ChatMessage = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      time: "刚刚",
+      status: "streaming",
+    }
+    const history: ProviderMessage[] = [...messages, userMessage].map(
+      (message) => ({
+        role: message.role,
+        content: message.content,
+      })
+    )
+
+    setMessages((prev) => [...prev, userMessage, assistantMessage])
+    setDraft("")
+    setIsStreaming(true)
+    streamingId.current = assistantId
+
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    try {
+      for await (const event of mockModelProvider.streamChat({
+        messages: history,
+        model,
+        signal: controller.signal,
+      })) {
+        if (controller.signal.aborted) break
+
+        if (event.type === "text-delta") {
+          setMessages((prev) =>
+            prev.map((message) =>
+              message.id === assistantId
+                ? { ...message, content: message.content + event.delta }
+                : message
+            )
+          )
+        } else {
+          setMessages((prev) =>
+            prev.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    parts: [...(message.parts ?? []), event.part],
+                  }
+                : message
+            )
+          )
+        }
+      }
+
+      if (!controller.signal.aborted) {
+        setMessages((prev) =>
+          prev.map((message) =>
+            message.id === assistantId
+              ? { ...message, status: undefined, time: formatTime() }
+              : message
+          )
+        )
+      }
+    } catch (error) {
+      if (!isAbortError(error)) {
+        setMessages((prev) =>
+          prev.map((message) =>
+            message.id === assistantId
+              ? {
+                  ...message,
+                  content: message.content || "模拟回复失败，请重试。",
+                  status: "stopped",
+                }
+              : message
+          )
+        )
+      }
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        streamingId.current = null
+        setIsStreaming(false)
+      }
+    }
+  }
+
+  function handleNewChat() {
+    stopStreaming()
+    setActiveId("new")
+    setDraft("")
+    setMessages([
+      {
+        id: makeId("welcome"),
+        role: "assistant",
+        content:
+          "新对话已准备好。输入提示词，我会先分类，再展示对应的 AI 组件。",
+        time: formatTime(),
+      },
+    ])
+    setFocusSignal((value) => value + 1)
+    setMobileSidebarOpen(false)
+  }
+
+  function handleSelectConversation(id: string) {
+    stopStreaming()
+    setActiveId(id)
+    setMobileSidebarOpen(false)
+
+    const scenario = getAiScenario(id)
+
+    if (!scenario) {
+      setDraft("")
+      return
+    }
+
+    setMessages([
+      {
+        id: makeId("scenario"),
+        role: "assistant",
+        content: `已载入「${scenario.title}」提示词。按 Enter 发送，Nova 会先分类，再展示对应的 AI 组件。`,
+        time: formatTime(),
+      },
+    ])
+    setDraft(scenario.userPrompt)
+    setFocusSignal((value) => value + 1)
+  }
+
+  const sidebar = (
+    <Sidebar
+      activeId={activeId}
+      onSelect={handleSelectConversation}
+      onNewChat={handleNewChat}
+      mobile={!isDesktop}
+    />
+  )
+
+  const chat = (
+    <ChatArea
+      messages={messages}
+      title={conversationTitle}
+      model={model}
+      onModelChange={setModel}
+      draft={draft}
+      onDraftChange={setDraft}
+      onSend={handleSend}
+      isStreaming={isStreaming}
+      onStop={stopStreaming}
+      focusSignal={focusSignal}
+      isDetailsOpen={detailsOpen}
+      onOpenDetails={() => setDetailsOpen((open) => !open)}
+      onOpenSidebar={() => setMobileSidebarOpen(true)}
+      theme={theme}
+      onToggleTheme={() =>
+        setTheme((current) => (current === "dark" ? "light" : "dark"))
+      }
+    />
+  )
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <div className="h-dvh w-full overflow-hidden bg-background text-foreground">
+        {isDesktop ? (
+          <ResizablePanelGroup orientation="horizontal">
+            <ResizablePanel
+              defaultSize="304px"
+              minSize="264px"
+              maxSize="400px"
+            >
+              {sidebar}
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel minSize="480px">{chat}</ResizablePanel>
+          </ResizablePanelGroup>
+        ) : (
+          chat
+        )}
+
+        <ConversationDetails
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+          title={conversationTitle}
+          model={getChatModelName(model)}
+          messageCount={messages.length}
+        />
+
+        <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+          <SheetContent
+            side="left"
+            className="w-[312px] gap-0 p-0 sm:max-w-[312px]"
+          >
+            {sidebar}
+          </SheetContent>
+        </Sheet>
+      </div>
+    </TooltipProvider>
+  )
+}

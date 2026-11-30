@@ -1,0 +1,97 @@
+export type TaskStatus = "pending" | "running" | "done" | "error"
+
+export type AiPart =
+  | { type: "text"; text: string }
+  | { type: "reasoning"; text: string; running?: boolean }
+  | {
+      type: "chain-of-thought"
+      steps: { title: string; detail: string }[]
+    }
+  | {
+      type: "plan"
+      items: { title: string; status: TaskStatus }[]
+    }
+  | {
+      type: "task"
+      items: { title: string; status: TaskStatus }[]
+    }
+  | {
+      type: "tool"
+      name: string
+      input: string
+      output?: string
+      state: "running" | "done" | "error"
+    }
+  | {
+      type: "confirmation"
+      title: string
+      description: string
+      command: string
+    }
+  | {
+      type: "terminal"
+      command: string
+      output: string
+      state?: "done" | "error"
+    }
+  | {
+      type: "stack-trace"
+      error: string
+      frames: { file: string; line: number; fn: string }[]
+    }
+  | {
+      type: "test-results"
+      tests: { name: string; status: "passed" | "failed" }[]
+    }
+  | {
+      type: "subagent"
+      name: string
+      task: string
+      status: "running" | "done"
+      result?: string
+    }
+  | {
+      type: "context"
+      items: { label: string; tokens: number }[]
+      total: number
+    }
+  | {
+      type: "sources"
+      items: { title: string; url: string; description?: string }[]
+    }
+  | {
+      type: "inline-citation"
+      text: string
+      citations: { label: string; source: string }[]
+    }
+  | {
+      type: "file-tree"
+      files: {
+        path: string
+        status: "added" | "modified" | "deleted"
+      }[]
+    }
+  | {
+      type: "queue"
+      groups: {
+        title: string
+        items: { title: string; status: TaskStatus }[]
+      }[]
+    }
+  | {
+      type: "checkpoint"
+      title: string
+      description: string
+      time: string
+    }
+  | { type: "suggestion"; items: string[] }
+  | {
+      type: "model-selector"
+      selected: string
+      options: { name: string; description: string }[]
+    }
+  | {
+      type: "prompt-input"
+      placeholder: string
+      attachments: string[]
+    }
