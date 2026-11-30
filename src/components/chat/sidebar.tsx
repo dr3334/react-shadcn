@@ -15,6 +15,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -143,51 +144,56 @@ export function Sidebar({ activeId, onSelect, onNewChat, mobile }: SidebarProps)
                     {group.items.length}
                   </span>
                 </div>
-                <div className="space-y-0.5">
+                <div className="space-y-1">
                   {group.items.map((item) => {
                     const active = item.id === activeId
 
                     return (
-                      <button
+                      <Card
                         key={item.id}
-                        type="button"
-                        onClick={() => onSelect(item.id)}
+                        data-active={active}
                         className={cn(
-                          "group flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
+                          "group gap-0 overflow-hidden rounded-lg border-transparent bg-transparent py-0 shadow-none transition-colors",
                           active
-                            ? "bg-accent text-accent-foreground"
+                            ? "border-border bg-accent text-accent-foreground"
                             : "hover:bg-accent/60"
                         )}
                       >
-                        <div
-                          className={cn(
-                            "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border",
-                            active
-                              ? "border-accent-foreground/10 bg-background/70"
-                              : "border-border/60 bg-background/50"
-                          )}
+                        <button
+                          type="button"
+                          onClick={() => onSelect(item.id)}
+                          className="flex w-full items-start gap-3 px-3 py-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         >
-                          <MessageSquare className="size-3.5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline gap-2">
-                            <p className="truncate text-[13px] font-medium">
-                              {item.title}
-                            </p>
-                            <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
-                              {item.time}
-                            </span>
+                          <div
+                            className={cn(
+                              "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border",
+                              active
+                                ? "border-accent-foreground/10 bg-background/70"
+                                : "border-border/60 bg-background/50"
+                            )}
+                          >
+                            <MessageSquare className="size-3.5" />
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] leading-4 text-muted-foreground">
-                            {item.preview}
-                          </p>
-                        </div>
-                        {item.unread ? (
-                          <Badge className="mt-1 h-4 min-w-4 justify-center rounded-full px-1 text-[10px]">
-                            {item.unread}
-                          </Badge>
-                        ) : null}
-                      </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline gap-2">
+                              <p className="truncate text-[13px] font-medium">
+                                {item.title}
+                              </p>
+                              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                                {item.time}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[11px] leading-4 text-muted-foreground">
+                              {item.preview}
+                            </p>
+                          </div>
+                          {item.unread ? (
+                            <Badge className="mt-1 h-4 min-w-4 justify-center rounded-full px-1 text-[10px]">
+                              {item.unread}
+                            </Badge>
+                          ) : null}
+                        </button>
+                      </Card>
                     )
                   })}
                 </div>
