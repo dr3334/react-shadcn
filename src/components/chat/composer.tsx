@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react"
 import {
-  ArrowUp,
   AtSign,
   Check,
   ChevronDown,
+  Mic,
   Paperclip,
   Sparkles,
   Square,
@@ -202,7 +202,7 @@ export function Composer({
                     disabled={!value.trim()}
                     aria-label="发送消息"
                   >
-                    <ArrowUp className="size-4" />
+                    <Mic className="size-4" />
                   </InputGroupButton>
                 )}
               </div>
