@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import {
+  ArrowUp,
   AtSign,
   Check,
   ChevronDown,
@@ -180,9 +181,20 @@ export function Composer({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="hidden text-[10px] text-muted-foreground sm:inline">
-                  Enter 发送
-                </span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <InputGroupButton
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="text-muted-foreground"
+                      aria-label="语音输入"
+                    >
+                      <Mic />
+                    </InputGroupButton>
+                  </TooltipTrigger>
+                  <TooltipContent>语音输入</TooltipContent>
+                </Tooltip>
 
                 {isStreaming ? (
                   <InputGroupButton
@@ -202,7 +214,7 @@ export function Composer({
                     disabled={!value.trim()}
                     aria-label="发送消息"
                   >
-                    <Mic className="size-4" />
+                    <ArrowUp className="size-4" />
                   </InputGroupButton>
                 )}
               </div>
