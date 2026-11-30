@@ -5,6 +5,8 @@ import { ConversationDetails } from "@/components/chat/conversation-details"
 import {
   conversationGroups,
   initialMessages,
+  LONG_THREAD_ID,
+  longThreadMessages,
 } from "@/components/chat/data"
 import { Sidebar } from "@/components/chat/sidebar"
 import type { ChatMessage } from "@/components/chat/types"
@@ -238,6 +240,13 @@ export default function App() {
     stopStreaming()
     setActiveId(id)
     setMobileSidebarOpen(false)
+
+    // 预制长对话：直接铺满历史消息，用来观察窗口化渲染与骨架屏懒加载
+    if (id === LONG_THREAD_ID) {
+      setDraft("")
+      setMessages(longThreadMessages)
+      return
+    }
 
     const scenario = getAiScenario(id)
 
