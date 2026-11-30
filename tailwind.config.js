@@ -3,7 +3,13 @@ import animate from "tailwindcss-animate"
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class"],
-  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  content: [
+    "./index.html",
+    "./src/**/*.{ts,tsx}",
+    // streamdown 自带的是未编译的 Tailwind 类名（代码块的复制/下载按钮靠
+    // absolute end-4 top-4 定位）。不扫它，这些类不会生成，按钮就会错位重叠。
+    "./node_modules/streamdown/dist/*.js",
+  ],
   theme: {
     extend: {
       colors: {

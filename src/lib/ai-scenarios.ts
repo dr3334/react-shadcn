@@ -282,7 +282,11 @@ export const AI_SCENARIOS: AiScenario[] = [
         type: "terminal",
         command: "pnpm build",
         output:
-          "vite v8.4.0 building client environment...\n✓ 2283 modules transformed.\ndist/assets/index.js  476.68 kB\ndist/assets/index.css  29.52 kB\n✓ built in 1.28s",
+          "\u001b[90mvite v8.4.0 building client environment...\u001b[0m\n" +
+          "\u001b[32m✓\u001b[0m 2283 modules transformed.\n" +
+          "\u001b[36mdist/assets/index.js\u001b[0m   476.68 kB\n" +
+          "\u001b[36mdist/assets/index.css\u001b[0m   29.52 kB\n" +
+          "\u001b[32m✓ built in 1.28s\u001b[0m",
         state: "done",
       },
       {
@@ -602,6 +606,7 @@ const INVESTIGATE: ShowcaseStep = {
       type: "tool",
       name: "read_file",
       input: "src/App.tsx:200-206",
+      language: "tsx",
       output: `} finally {
   if (abortRef.current === controller) {
     abortRef.current = null

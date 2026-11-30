@@ -40,7 +40,11 @@ import {
 import { Button } from "@/components/ui/button"
 import {
   CodeBlock,
+  CodeBlockActions,
   CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
 } from "@/components/ui/code-block"
 import {
   Collapsible,
@@ -86,6 +90,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 
 type Part<T extends AiPart["type"]> = Extract<AiPart, { type: T }>
 
@@ -464,6 +469,9 @@ export function Tool({ part }: { part: Part<"tool"> }) {
   const failed = part.state === "error"
   const label =
     failed ? "Failed to run" : part.state === "running" ? "Running" : "Ran"
+  const code = part.output ?? part.input
+  // 只有数据里声明了 language 才高亮；没声明时 loadHighlighter 返回 null，自动退回纯文本
+  const lines = useHighlightedCode(code, part.language ?? "")
 
   return (
     <Trace>
@@ -473,15 +481,32 @@ export function Tool({ part }: { part: Part<"tool"> }) {
             <TraceIcon>
               <Wrench />
             </TraceIcon>
-            <TraceTitle>
-              {label} {part.input}
-            </TraceTitle>
+            <TraceTitle>{label} {part.name}</TraceTitle>
+            <TraceDescription className="shrink truncate">
+              {part.input.replace(/\s+/g, " ").trim()}
+            </TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
+            {part.language ? (
+              <CodeBlockHeader>
+                <CodeBlockTitle className="font-mono text-xs">
+                  {part.language}
+                </CodeBlockTitle>
+                <CodeBlockActions>
+                  <CodeBlockCopyButton value={code} />
+                </CodeBlockActions>
+              </CodeBlockHeader>
+            ) : null}
             <CodeBlockContent wrap className="max-h-64">
-              {part.output ?? part.input}
+              {part.language
+                ? lines.map((line, index) => (
+                    <span key={index} className="block">
+                      {line}
+                    </span>
+                  ))
+                : code}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>
@@ -496,6 +521,8 @@ export function Tool({ part }: { part: Part<"tool"> }) {
 
 export function Terminal({ part }: { part: Part<"terminal"> }) {
   const failed = part.state === "error"
+  // 终端输出用 ansi：把颜色转义码还原成实际颜色，没有转义码时就是纯文本
+  const lines = useHighlightedCode(part.output, "ansi")
 
   return (
     <Trace>
@@ -515,7 +542,11 @@ export function Terminal({ part }: { part: Part<"terminal"> }) {
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              {part.output}
+              {lines.map((line, index) => (
+                <span key={index} className="block">
+                  {line}
+                </span>
+              ))}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>
