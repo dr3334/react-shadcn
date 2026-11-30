@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# 临时解包目录
+tmp-ai-elements
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
