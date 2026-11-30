@@ -258,6 +258,20 @@ export function ModelSelector({ part }: { part: Part<"model-selector"> }) {
 /* Reasoning                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * 思考耗时的展示文案。
+ * durationMs 缺失时退回兜底文案，避免真实后端还没接上时出现 "Thought for 0.0s"。
+ */
+function formatThoughtDuration(durationMs?: number) {
+  if (!durationMs || durationMs <= 0) return "Thought for a few seconds"
+
+  const seconds = durationMs / 1000
+  if (seconds < 10) return `Thought for ${seconds.toFixed(1)}s`
+  if (seconds < 60) return `Thought for ${Math.round(seconds)}s`
+
+  return `Thought for ${Math.round(seconds / 60)}m`
+}
+
 export function Reasoning({ part }: { part: Part<"reasoning"> }) {
   if (!part.text) {
     return (
@@ -280,7 +294,9 @@ export function Reasoning({ part }: { part: Part<"reasoning"> }) {
             <TraceIcon>
               <Brain />
             </TraceIcon>
-            <TraceTitle>Thought for a few seconds</TraceTitle>
+            <TraceTitle>
+              {formatThoughtDuration(part.durationMs)}
+            </TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>

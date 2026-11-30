@@ -2,7 +2,13 @@ export type TaskStatus = "pending" | "running" | "done" | "error"
 
 export type AiPart =
   | { type: "text"; text: string }
-  | { type: "reasoning"; text: string; running?: boolean }
+  | {
+      type: "reasoning"
+      text: string
+      running?: boolean
+      /** 思考耗时（毫秒）。真实后端由服务端下发，本地 mock 由 provider 估算 */
+      durationMs?: number
+    }
   | {
       type: "chain-of-thought"
       steps: { title: string; detail: string }[]
