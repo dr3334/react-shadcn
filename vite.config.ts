@@ -19,6 +19,19 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/llm/, ""),
       },
+      // AG-UI 后端：POST /agui/agent → SSE 流。
+      // 关键是不能缓冲 —— 攒满才吐等于没做流式，所以显式关掉压缩与缓存。
+      "/agui": {
+        target: "http://127.0.0.1:8789",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/agui/, ""),
+        configure: (proxy) => {
+          proxy.on("proxyRes", (proxyRes) => {
+            proxyRes.headers["cache-control"] = "no-cache, no-transform"
+            proxyRes.headers["x-accel-buffering"] = "no"
+          })
+        },
+      },
     },
   },
 })

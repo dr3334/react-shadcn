@@ -1,5 +1,6 @@
 import type { ChatMessage, Conversation } from "@/components/chat/types"
 import { AI_SCENARIOS, type ScenarioCategory } from "@/lib/ai-scenarios"
+import { lessonSurface } from "@/config/surfaces/lesson"
 
 const categories: ScenarioCategory[] = ["对话", "推理", "工具", "上下文", "流程"]
 
@@ -212,6 +213,86 @@ export const initialMessages: ChatMessage[] = [
     content:
       "你好，我是 Nova。直接输入提示词，我会先判断意图，再展示对应的 AI 组件。\n\n可以试试：运行类型检查、给我一个实施计划、检查上下文占用，或者列出这次改动的文件。\n\n想看一次完整的对话，点下面的「跟着排查一个真问题」——从一句线上反馈开始，中间需要你点头才会动代码。",
     time: "10:00",
+  },
+  {
+    id: "math-demo",
+    role: "assistant",
+    content: "",
+    time: "10:01",
+    parts: [
+      {
+        type: "text",
+        text: "先把 K-12 数学里两块「最难讲清」的题型放上来，顺手验证组件契约：\n\n**向量平面**——拖动 a、b 的端点，读数（分量、模长、数量积、夹角）跟着变，平行四边形随时可见。\n\n**推理步骤链**——把打乱的解方程步骤排回去，判完对错还能逐步讲解。",
+      },
+      {
+        type: "math",
+        block: {
+          kind: "vector",
+          id: "demo-vector",
+          prompt: "拖动 a、b 的端点，让 a+b 正好落在 (2, 2)。",
+          config: {
+            a: { x: 3, y: 1 },
+            b: { x: -1, y: 2 },
+            target: { x: 2, y: 2 },
+            step: 0.5,
+          },
+          hints: [
+            "a+b 的终点就是平行四边形的另一个顶点，先看它现在落在哪。",
+            "目标是 (2, 2)，现在缺的是 y 方向：b 的纵坐标要往哪动？",
+            "把 b 的终点从 (−1, 2) 往下拖 1 格，b 变成 (−1, 1)。",
+          ],
+        },
+      },
+      {
+        type: "math",
+        block: {
+          kind: "step",
+          id: "demo-step",
+          prompt: "把解方程 2x − 1 = 5 的三步排回正确顺序。",
+          config: {
+            steps: [
+              {
+                id: "divide",
+                text: "两边同时除以 2，得 x = 3",
+                reason: "等式性质 2（除数不为 0）",
+                note: "系数是 2，两边同除 2，把 x 单独留下。",
+              },
+              {
+                id: "check",
+                text: "把 x = 3 代回原式检验：2×3 − 1 = 5",
+                reason: "方程解的定义",
+                note: "检验不是可选项，它负责挡住前面两步的计算错误。",
+              },
+              {
+                id: "add",
+                text: "两边同时加 1，得 2x = 6",
+                reason: "等式性质 1",
+                note: "先把常数项移到右边，目的是让含 x 的项单独占一边。",
+              },
+            ],
+            answer: ["add", "divide", "check"],
+          },
+          hints: [
+            "先处理常数项还是系数？看哪一步让式子更接近「x = 」。",
+            "第一步要把 −1 消掉，两边同时加 1。",
+            "顺序是：加 1 → 除以 2 → 代回检验。",
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: "surface-demo",
+    role: "assistant",
+    content: "",
+    time: "10:02",
+    parts: [
+      {
+        type: "text",
+        text: "上面两块是把组件直接挂进消息；这一张来自 **`src/config/surfaces/lesson.ts`**，一行 JSX 都没有。\n\n同一份 Surface 也可以由 A2UI 消息或 OpenUI Lang 生成，渲染路径完全一样——换协议只换适配器。",
+      },
+      { type: "surface", surface: lessonSurface },
+    ],
   },
 ]
 

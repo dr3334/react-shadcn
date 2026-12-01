@@ -1,7 +1,14 @@
+import type { MathBlock } from "@/lib/math/types"
+import type { Surface } from "@/lib/surface/types"
+
 export type TaskStatus = "pending" | "running" | "done" | "error"
 
 export type AiPart =
   | { type: "text"; text: string }
+  /** 数学互动块：题干 + 图示 + 作答都在组件内部闭环，不走 Markdown */
+  | { type: "math"; block: MathBlock }
+  /** 通用界面：A2UI 消息 / OpenUI 文本 / 配置文件最后都落成这一种形态 */
+  | { type: "surface"; surface: Surface }
   | {
       type: "reasoning"
       text: string

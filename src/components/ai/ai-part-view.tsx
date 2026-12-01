@@ -20,7 +20,10 @@ import {
   Tool,
 } from "@/components/ai/ai-elements"
 import { Markdown } from "@/components/markdown"
+import { MathBlockView } from "@/components/math/math-block-view"
 import type { AiPart } from "@/lib/ai-types"
+import { surfaceActionToUserMessage } from "@/lib/surface/agui"
+import { SurfaceView } from "@/lib/surface/render"
 
 /**
  * onAction：消息内组件的真实反馈入口。
@@ -36,6 +39,17 @@ export function AiPartView({
   switch (part.type) {
     case "text":
       return <Markdown>{part.text}</Markdown>
+
+    case "math":
+      return <MathBlockView block={part.block} />
+
+    case "surface":
+      return (
+        <SurfaceView
+          surface={part.surface}
+          onAction={(action) => onAction?.(surfaceActionToUserMessage(action))}
+        />
+      )
 
     case "reasoning":
       return <Reasoning part={part} />

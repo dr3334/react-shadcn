@@ -4,6 +4,9 @@ import {
   Menu,
   MoreHorizontal,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
   PanelRightOpen,
   Search,
   Share2,
@@ -37,9 +40,11 @@ type ChatHeaderProps = {
   title: string
   model: ChatModelId
   onModelChange: (model: ChatModelId) => void
-  isDetailsOpen: boolean
-  onOpenDetails: () => void
+  isDetailsCollapsed: boolean
+  onToggleDetails: () => void
   onOpenSidebar: () => void
+  isSidebarCollapsed: boolean
+  onToggleSidebar: () => void
   theme: "light" | "dark"
   onToggleTheme: () => void
 }
@@ -48,9 +53,11 @@ export function ChatHeader({
   title,
   model,
   onModelChange,
-  isDetailsOpen,
-  onOpenDetails,
+  isDetailsCollapsed,
+  onToggleDetails,
   onOpenSidebar,
+  isSidebarCollapsed,
+  onToggleSidebar,
   theme,
   onToggleTheme,
 }: ChatHeaderProps) {
@@ -66,6 +73,24 @@ export function ChatHeader({
         >
           <Menu />
         </Button>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hidden text-muted-foreground min-[960px]:inline-flex"
+              onClick={onToggleSidebar}
+              aria-label={isSidebarCollapsed ? "展开侧栏" : "收起侧栏"}
+              aria-expanded={!isSidebarCollapsed}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {isSidebarCollapsed ? "展开侧栏" : "收起侧栏"} · ⌘B
+          </TooltipContent>
+        </Tooltip>
 
         <div className="relative shrink-0">
           <Avatar className="size-9 border shadow-sm">
@@ -176,16 +201,18 @@ export function ChatHeader({
               size="icon-sm"
               className={cn(
                 "text-muted-foreground",
-                isDetailsOpen && "bg-accent text-accent-foreground"
+                !isDetailsCollapsed && "bg-accent text-accent-foreground"
               )}
-              onClick={onOpenDetails}
-              aria-label="打开会话详情"
-              aria-expanded={isDetailsOpen}
+              onClick={onToggleDetails}
+              aria-label={isDetailsCollapsed ? "展开会话详情" : "收起会话详情"}
+              aria-expanded={!isDetailsCollapsed}
             >
-              <PanelRightOpen />
+              {isDetailsCollapsed ? <PanelRightOpen /> : <PanelRightClose />}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>会话详情</TooltipContent>
+          <TooltipContent>
+            {isDetailsCollapsed ? "展开会话详情" : "收起会话详情"} · ⌘I
+          </TooltipContent>
         </Tooltip>
 
         <DropdownMenu>

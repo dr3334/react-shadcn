@@ -35,6 +35,15 @@ const aliases: Record<string, keyof typeof languages> = {
   zsh: "bash",
 }
 
+/**
+ * 自建高亮支持的语言（含别名），供 Streamdown 的 `renderers` 按语言匹配。
+ * 唯一数据源：加语言只改上面的 `languages`。
+ */
+export const SUPPORTED_CODE_LANGUAGES: string[] = [
+  ...Object.keys(languages),
+  ...Object.keys(aliases),
+]
+
 let highlighter: Promise<HighlighterCore> | undefined
 
 function getHighlighter() {
@@ -104,7 +113,8 @@ export async function loadHighlighter(language: string) {
             <span
               key={index}
               style={token.htmlStyle as React.CSSProperties}
-              className="text-(--shiki-light) dark:text-(--shiki-dark)"
+              // Tailwind v3 语法：v4 的 text-(--x) 简写在这里不生成样式
+              className="text-[var(--shiki-light)] dark:text-[var(--shiki-dark)]"
             >
               {token.content}
             </span>

@@ -46,6 +46,18 @@ export type AguiEvent =
       role: "tool"
     })
   | (Base & { type: "STATE_SNAPSHOT"; snapshot: Record<string, unknown> })
+  /**
+   * 活动快照：承载「不属于 chat 消息、但属于当前界面」的状态。
+   * A2UI 的 surface 就放在这里（activityType = a2ui-surface），
+   * 与官方一致，前端可按 activityType 分流。
+   */
+  | (Base & {
+      type: "ACTIVITY_SNAPSHOT"
+      messageId: string
+      activityType: string
+      content: unknown
+      replace?: boolean
+    })
   | (Base & { type: "STATE_DELTA"; delta: JsonPatchOp[] })
   | (Base & { type: "MESSAGES_SNAPSHOT"; messages: unknown[] })
   | (Base & { type: "CUSTOM"; name: string; value: unknown })

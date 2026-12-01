@@ -1,15 +1,17 @@
 import type { AiPart } from "@/lib/ai-types"
 import type { StreamEvent } from "@/lib/mock-model-provider"
+import { surfaceFromA2ui } from "@/lib/surface/a2ui"
+import { A2UI_ACTIVITY_TYPE, A2UI_OPERATIONS_CUSTOM, surfaceFromActivity } from "@/lib/surface/agui"
+import type { Surface } from "@/lib/surface/types"
 import type { AguiEvent, JsonPatchOp } from "./types"
 
 /**
- * reducer 的输出比现有 StreamEvent 多一种 `part-patch`：
- * 事件流里已经下发过的卡片，后续变化要原地更新，而不是再追加一张。
- * 第二步接真后端时把它并进 StreamEvent 即可，UI 侧再消费。
+ * reducer 的输出就是 provider 的输出。
+ *
+ * `part-patch` 已经在 `StreamEvent` 里：一次 run 内同一张卡片会变（工具 running → done、
+ * surface 增量刷新），靠 key 原地替换。UI 侧按 key 定位即可。
  */
-export type AguiStreamEvent =
-  | StreamEvent
-  | { type: "part-patch"; key: string; part: AiPart }
+export type AguiStreamEvent = StreamEvent
 
 export type AguiReducerSnapshot = {
   content: string
@@ -68,6 +70,22 @@ export function createAguiReducer() {
   const argsBuffer = new Map<string, string>()
   const reasoningIndex = new Map<string, number>()
 
+  const surfaceIndex = new Map<string, number>()
+
+  /** 同一张 surfaceId 只占一张卡片：后到的快照原地替换，不追加 */
+  function upsertSurface(surface: Surface): AguiStreamEvent[] {
+    const key = `surface:${surface.surfaceId}`
+    const part: AiPart = { type: "surface", surface }
+    const existing = surfaceIndex.get(key)
+    if (existing === undefined) {
+      surfaceIndex.set(key, parts.length)
+      parts.push(part)
+      return [{ type: "part", part, key }]
+    }
+    parts[existing] = part
+    return [{ type: "part-patch", key, part }]
+  }
+
   function push(event: AguiEvent): AguiStreamEvent[] {
     switch (event.type) {
       case "TEXT_MESSAGE_CONTENT":
@@ -75,15 +93,17 @@ export function createAguiReducer() {
         return [{ type: "text-delta", delta: event.delta }]
 
       case "TOOL_CALL_START": {
+        const key = `tool:${event.toolCallId}`
         const part: AiPart = {
           type: "tool",
+          id: event.toolCallId,
           name: event.toolCallName,
           input: "",
           state: "running",
         }
         toolIndex.set(event.toolCallId, parts.length)
         parts.push(part)
-        return [{ type: "part", part }]
+        return [{ type: "part", part, key }]
       }
 
       case "TOOL_CALL_ARGS": {
@@ -106,10 +126,11 @@ export function createAguiReducer() {
 
       // 推理事件族：跨度只做配对，卡片由 MESSAGE_* 组装
       case "REASONING_MESSAGE_START": {
+        const key = `reasoning:${event.messageId}`
         const part: AiPart = { type: "reasoning", running: true, text: "" }
         reasoningIndex.set(event.messageId, parts.length)
         parts.push(part)
-        return [{ type: "part", part }]
+        return [{ type: "part", part, key }]
       }
 
       case "REASONING_MESSAGE_CONTENT": {
@@ -139,6 +160,16 @@ export function createAguiReducer() {
         return []
 
       case "CUSTOM": {
+        // A2UI 操作序列：增量绘制入口（value 是 {surfaceId, operations}）
+        if (event.name === A2UI_OPERATIONS_CUSTOM) {
+          const value = event.value as { surfaceId?: string; operations?: unknown }
+          if (!Array.isArray(value.operations)) return []
+          const { surface } = surfaceFromA2ui(value.operations, {
+            surfaceId: value.surfaceId,
+          })
+          return surface.nodes.length ? upsertSurface(surface) : []
+        }
+
         if (event.name === "reasoning.duration") {
           const value = event.value as { messageId: string; durationMs: number }
           const index = reasoningIndex.get(value.messageId)
@@ -188,7 +219,7 @@ export function createAguiReducer() {
           const part = value as AiPart
           indexByKey.set(key, parts.length)
           parts.push(part)
-          events.push({ type: "part", part })
+          events.push({ type: "part", part, key })
         }
         return events
       }
@@ -208,6 +239,13 @@ export function createAguiReducer() {
           key,
           part,
         }))
+      }
+
+      // 活动快照：a2ui-surface 的整张界面，重连或漏事件时用它对齐
+      case "ACTIVITY_SNAPSHOT": {
+        if (event.activityType !== A2UI_ACTIVITY_TYPE) return []
+        const surface = surfaceFromActivity(event.content)
+        return surface ? upsertSurface(surface) : []
       }
 
       case "RUN_STARTED":

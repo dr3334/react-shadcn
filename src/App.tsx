@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 
 import { ChatArea } from "@/components/chat/chat-area"
-import { ConversationDetails } from "@/components/chat/conversation-details"
+import {
+  ConversationDetails,
+  ConversationDetailsContent,
+} from "@/components/chat/conversation-details"
 import {
   conversationGroups,
   initialMessages,
@@ -15,6 +18,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable"
+import type { PanelImperativeHandle } from "react-resizable-panels"
 import {
   Sheet,
   SheetContent,
@@ -59,18 +63,24 @@ function makeId(prefix: string) {
 /**
  * 按 id 合并 part：同 id 就原地覆盖（工具卡片 running → done），
  * 没有 id 或第一次见就追加。这是"卡片能更新"的前提。
+ *
+ * 返回 index 是为了登记 key → 位置的映射：后续 `part-patch` 靠它原地替换，
+ * 不必再猜「这张卡片是第几个」。
  */
-function upsertPart(list: AiPart[] | undefined, part: AiPart): AiPart[] {
+function upsertPart(
+  list: AiPart[] | undefined,
+  part: AiPart
+): { parts: AiPart[]; index: number } {
   const current = list ?? []
   const id = "id" in part ? part.id : undefined
-  if (!id) return [...current, part]
+  if (!id) return { parts: [...current, part], index: current.length }
 
   const index = current.findIndex((item) => "id" in item && item.id === id)
-  if (index === -1) return [...current, part]
+  if (index === -1) return { parts: [...current, part], index: current.length }
 
   const next = current.slice()
   next[index] = { ...next[index], ...part } as AiPart
-  return next
+  return { parts: next, index }
 }
 
 export default function App() {
@@ -98,6 +108,57 @@ export default function App() {
   const isDesktop = useMediaQuery("(min-width: 960px)")
   const abortRef = useRef<AbortController | null>(null)
   const streamingId = useRef<string | null>(null)
+  /** 流里的卡片身份 → 它在 parts 里的位置。part-patch 靠它原地替换 */
+  const partKeys = useRef<Map<string, number>>(new Map())
+  const sidebarRef = useRef<PanelImperativeHandle | null>(null)
+  const detailsRef = useRef<PanelImperativeHandle | null>(null)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [detailsCollapsed, setDetailsCollapsed] = useState(true)
+
+  function togglePanel(panel: PanelImperativeHandle | null): boolean {
+    if (!panel) return false
+    if (panel.isCollapsed()) panel.expand()
+    else panel.collapse()
+    return true
+  }
+
+  function toggleSidebar() {
+    if (!isDesktop) {
+      setMobileSidebarOpen(true)
+      return
+    }
+    togglePanel(sidebarRef.current)
+  }
+
+  function toggleDetails() {
+    if (!isDesktop) {
+      setDetailsOpen((open) => !open)
+      return
+    }
+    togglePanel(detailsRef.current)
+  }
+
+  // ⌘/Ctrl + B 切换侧栏，⌘/Ctrl + I 切换详情面板
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (!event.metaKey && !event.ctrlKey) return
+
+      const key = event.key.toLowerCase()
+      if (key !== "b" && key !== "i") return
+
+      event.preventDefault()
+      if (key === "b") {
+        if (togglePanel(sidebarRef.current)) return
+        setMobileSidebarOpen(true)
+        return
+      }
+      if (togglePanel(detailsRef.current)) return
+      setDetailsOpen((open) => !open)
+    }
+
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [])
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
@@ -165,6 +226,7 @@ export default function App() {
     setDraft("")
     setIsStreaming(true)
     streamingId.current = assistantId
+    partKeys.current = new Map()
 
     const controller = new AbortController()
     abortRef.current = controller
@@ -186,7 +248,25 @@ export default function App() {
                 : message
             )
           )
-        } else if (event.trailing) {
+        } else if (event.type === "part-patch") {
+          // 同一张卡片变了：按 key 找到位置原地替换，不追加
+          const index = partKeys.current.get(event.key)
+          setMessages((prev) =>
+            prev.map((message) => {
+              if (message.id !== assistantId) return message
+              const parts = message.parts ?? []
+
+              if (index === undefined || index >= parts.length) {
+                // 没登记过（漏了起始事件）：退回追加，至少内容还在
+                return { ...message, parts: upsertPart(parts, event.part).parts }
+              }
+
+              const next = parts.slice()
+              next[index] = { ...next[index], ...event.part } as AiPart
+              return { ...message, parts: next }
+            })
+          )
+        } else if (event.type === "part" && event.trailing) {
           setMessages((prev) =>
             prev.map((message) =>
               message.id === assistantId
@@ -197,16 +277,14 @@ export default function App() {
                 : message
             )
           )
-        } else {
+        } else if (event.type === "part") {
           setMessages((prev) =>
-            prev.map((message) =>
-              message.id === assistantId
-                ? {
-                    ...message,
-                    parts: upsertPart(message.parts, event.part),
-                  }
-                : message
-            )
+            prev.map((message) => {
+              if (message.id !== assistantId) return message
+              const { parts, index } = upsertPart(message.parts, event.part)
+              if (event.key) partKeys.current.set(event.key, index)
+              return { ...message, parts }
+            })
           )
         }
       }
@@ -317,9 +395,11 @@ export default function App() {
       isStreaming={isStreaming}
       onStop={stopStreaming}
       focusSignal={focusSignal}
-      isDetailsOpen={detailsOpen}
-      onOpenDetails={() => setDetailsOpen((open) => !open)}
+      isDetailsCollapsed={detailsCollapsed}
+      onToggleDetails={toggleDetails}
       onOpenSidebar={() => setMobileSidebarOpen(true)}
+      isSidebarCollapsed={sidebarCollapsed}
+      onToggleSidebar={toggleSidebar}
       theme={theme}
       onToggleTheme={() =>
         setTheme((current) => (current === "dark" ? "light" : "dark"))
@@ -333,14 +413,39 @@ export default function App() {
         {isDesktop ? (
           <ResizablePanelGroup orientation="horizontal">
             <ResizablePanel
+              panelRef={sidebarRef}
+              collapsible
+              collapsedSize={0}
+              collapsedThreshold="24px"
               defaultSize="304px"
               minSize="264px"
               maxSize="400px"
+              className="overflow-hidden"
+              onResize={(size) => setSidebarCollapsed(size.inPixels === 0)}
             >
               {sidebar}
             </ResizablePanel>
             <ResizableHandle withHandle />
-            <ResizablePanel minSize="480px">{chat}</ResizablePanel>
+            <ResizablePanel minSize="360px">{chat}</ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel
+              panelRef={detailsRef}
+              collapsible
+              collapsedSize={0}
+              collapsedThreshold="24px"
+              defaultSize={0}
+              minSize="280px"
+              maxSize="480px"
+              className="overflow-hidden"
+              onResize={(size) => setDetailsCollapsed(size.inPixels === 0)}
+            >
+              <ConversationDetailsContent
+                title={conversationTitle}
+                model={getChatModelName(model)}
+                messageCount={messages.length}
+                onClose={toggleDetails}
+              />
+            </ResizablePanel>
           </ResizablePanelGroup>
         ) : (
           chat

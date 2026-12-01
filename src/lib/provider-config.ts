@@ -38,3 +38,60 @@ export function isProviderConfigured(config: ProviderConfig = providerConfig) {
 /** 是否向模型声明工具；设 VITE_LLM_TOOLS=off 可关闭（后端不支持时会自动降级一次） */
 export const toolsEnabled =
   (env.VITE_LLM_TOOLS ?? "").toLowerCase() !== "off"
+
+/**
+ * AG-UI 的两个数据源。
+ *
+ *   VITE_AGUI_URL=/agui/agent                   # 真后端（dev 走 vite proxy）
+ *   VITE_AGUI_URL=http://127.0.0.1:8789/agent   # 真后端（直连）
+ *   VITE_AGUI_TRACE=/traces/plan.jsonl          # 轨迹回放，静态文件，不用起后端
+ *   VITE_AGUI_TRACE_SPEED=2                     # 回放倍速，默认 1
+ *
+ * 两个都不配就走 mock —— 留空是刻意的默认值：
+ * 克隆下来 `npm run dev` 就能看到界面，不需要先起后端，也不需要先录轨迹。
+ */
+export const aguiConfig = {
+  url: (env.VITE_AGUI_URL ?? "").trim(),
+  trace: (env.VITE_AGUI_TRACE ?? "").trim(),
+  speed: Number(env.VITE_AGUI_TRACE_SPEED ?? 1) || 1,
+}
+
+export type AguiRuntime = {
+  /** trace = 读静态轨迹；http = 连真后端；null = 不走 AG-UI */
+  source: "trace" | "http" | null
+  url: string
+  trace: string
+  speed: number
+}
+
+/**
+ * 当前该用哪一档。
+ *
+ * 除了 `.env` 文件，地址栏也能直接覆盖 —— 这一条是刻意的：
+ *
+ *   /?agui=trace&trace=/traces/tool.jsonl   切到某份轨迹，不用重启 dev server
+ *   /?agui=sse&url=http://127.0.0.1:8789/agent
+ *   /?agui=off                              强制回到 mock，方便对比
+ *
+ * 为什么给 URL 这么高的优先级：切数据源本来就是「我想现在看这个」，
+ * 为它停下 dev server 改 env 再重启，成本远高于直接改地址栏；
+ * 而且带参数的链接可以直接贴给别人、可以写进 e2e，env 做不到这两点。
+ */
+export function resolveAguiRuntime(): AguiRuntime {
+  const params =
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search)
+  const mode = (params?.get("agui") ?? "").toLowerCase()
+
+  if (mode === "off") return { source: null, url: "", trace: "", speed: 1 }
+
+  const trace = (params?.get("trace") ?? "").trim() || aguiConfig.trace
+  const url = (params?.get("url") ?? "").trim() || aguiConfig.url
+  const speed = Number(params?.get("speed") ?? 0) || aguiConfig.speed
+
+  // trace 优先：它不依赖外部进程，通常意味着「我在演示/调试」
+  if (trace) return { source: "trace", url: "", trace, speed }
+  if (url) return { source: "http", url, trace: "", speed }
+  return { source: null, url: "", trace: "", speed }
+}

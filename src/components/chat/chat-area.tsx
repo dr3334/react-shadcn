@@ -33,9 +33,11 @@ type ChatAreaProps = {
   isStreaming: boolean
   onStop: () => void
   focusSignal: number
-  isDetailsOpen: boolean
-  onOpenDetails: () => void
+  isDetailsCollapsed: boolean
+  onToggleDetails: () => void
   onOpenSidebar: () => void
+  isSidebarCollapsed: boolean
+  onToggleSidebar: () => void
   theme: "light" | "dark"
   onToggleTheme: () => void
 }
@@ -79,9 +81,11 @@ export function ChatArea({
   isStreaming,
   onStop,
   focusSignal,
-  isDetailsOpen,
-  onOpenDetails,
+  isDetailsCollapsed,
+  onToggleDetails,
   onOpenSidebar,
+  isSidebarCollapsed,
+  onToggleSidebar,
   theme,
   onToggleTheme,
 }: ChatAreaProps) {
@@ -153,9 +157,11 @@ export function ChatArea({
         title={title}
         model={model}
         onModelChange={onModelChange}
-        isDetailsOpen={isDetailsOpen}
-        onOpenDetails={onOpenDetails}
+        isDetailsCollapsed={isDetailsCollapsed}
+        onToggleDetails={onToggleDetails}
         onOpenSidebar={onOpenSidebar}
+        isSidebarCollapsed={isSidebarCollapsed}
+        onToggleSidebar={onToggleSidebar}
         theme={theme}
         onToggleTheme={onToggleTheme}
       />

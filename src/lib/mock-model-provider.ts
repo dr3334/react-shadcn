@@ -25,9 +25,17 @@ export type StreamChatOptions = {
   reasoningEffort?: ReasoningEffort
 }
 
+/**
+ * provider 的输出。
+ *
+ * `key` 是「这条 part 在流里的身份」：同一个 key 后续只会以 `part-patch` 出现。
+ * 有了它，UI 才能原地更新一张卡片（工具 running → done、surface 增量刷新），
+ * 而不是每次变化都追加一张新的。
+ */
 export type StreamEvent =
   | { type: "text-delta"; delta: string }
-  | { type: "part"; part: AiPart; trailing?: boolean }
+  | { type: "part"; part: AiPart; trailing?: boolean; key?: string }
+  | { type: "part-patch"; key: string; part: AiPart }
 
 export interface ModelProvider {
   readonly id: string

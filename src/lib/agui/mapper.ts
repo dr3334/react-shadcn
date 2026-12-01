@@ -1,4 +1,5 @@
 import type { AiPart, TaskStatus } from "@/lib/ai-types"
+import { surfaceToAguiEvents } from "@/lib/surface/agui"
 import type { AguiEvent, JsonPatchOp } from "./types"
 
 /** 一次 run 的标识，贯穿整条事件流 */
@@ -91,6 +92,10 @@ export function toAguiEvents(
     case "reasoning":
       return reasoningEvents(part, ids, index)
 
+    // 通用界面：先给 A2UI 操作序列（可增量绘制），再给整张快照（重连/漏事件兜底）
+    case "surface":
+      return surfaceToAguiEvents(part.surface, `surface_${ids.messageId}_${index}`)
+
     case "confirmation":
     case "terminal":
     case "stack-trace":
@@ -104,6 +109,8 @@ export function toAguiEvents(
     case "suggestion":
     case "model-selector":
     case "prompt-input":
+    // 数学块整个 config 走 CUSTOM 带下去：渲染归属在前端，协议层不解释题目
+    case "math":
       return [custom(part)]
 
     default: {

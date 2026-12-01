@@ -19,6 +19,16 @@ dist-ssr
 
 # 临时解包目录
 tmp-ai-elements
+.tmp-*
+
+# CodeBuddy 本地数据（记忆 / 规则），需要共享时从这里移除
+.codebuddy/
+
+# Playwright
+test-results
+playwright-report
+blob-report
+.playwright*
 
 # Editor directories and files
 .vscode/*
